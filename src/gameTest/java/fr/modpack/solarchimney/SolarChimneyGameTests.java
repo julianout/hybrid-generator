@@ -204,6 +204,28 @@ public final class SolarChimneyGameTests {
         });
     }
 
+    @GameTest(template = "test_space", batch = "cable_rotation", skyAccess = true)
+    public static void facingChangesRefreshCachedCablePorts(GameTestHelper test) {
+        var level = test.getLevel();
+        test.setBlock(TURBINE, ModContent.TURBINE.get());
+        var position = test.absolutePos(TURBINE);
+        var north = BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, level, position, Direction.NORTH);
+        var east = BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, level, position, Direction.EAST);
+        var northHatch = BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, level, position.north(), Direction.NORTH);
+        var eastHatch = BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, level, position.east(), Direction.EAST);
+        test.setBlock(TURBINE.north(), ModContent.SERVICE_HATCH.get());
+        test.setBlock(TURBINE.east(), ModContent.SERVICE_HATCH.get().defaultBlockState().setValue(TurbineBlock.FACING, Direction.EAST));
+        test.assertTrue(north.getCapability() != null && northHatch.getCapability() != null
+            && east.getCapability() == null && eastHatch.getCapability() == null,
+            "Cables should detect the original facing on both ports");
+
+        test.setBlock(TURBINE, level.getBlockState(position).setValue(TurbineBlock.FACING, Direction.EAST));
+        test.assertTrue(north.getCapability() == null && northHatch.getCapability() == null
+            && east.getCapability() != null && eastHatch.getCapability() != null,
+            "Cable caches should follow the new facing immediately, before the next turbine tick");
+        test.succeed();
+    }
+
     @GameTest(template = "test_space", batch = "structure", timeoutTicks = 35, skyAccess = true)
     public static void geometryAndOutputSettings(GameTestHelper test) {
         ServerLevel level = test.getLevel();

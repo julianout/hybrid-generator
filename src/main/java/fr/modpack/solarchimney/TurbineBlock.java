@@ -121,8 +121,19 @@ final class TurbineBlock extends BaseEntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
         super.onPlace(state, level, pos, previous, moved);
-        if (level instanceof ServerLevel serverLevel && !previous.is(this)) {
-            serverLevel.invalidateCapabilities(pos.relative(state.getValue(FACING)));
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        Direction face = state.getValue(FACING);
+        if (!previous.is(this)) {
+            serverLevel.invalidateCapabilities(pos.relative(face));
+        } else {
+            Direction oldFace = previous.getValue(FACING);
+            if (oldFace != face) {
+                serverLevel.invalidateCapabilities(pos);
+                serverLevel.invalidateCapabilities(pos.relative(oldFace));
+                serverLevel.invalidateCapabilities(pos.relative(face));
+            }
         }
     }
 }

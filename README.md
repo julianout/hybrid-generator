@@ -70,6 +70,7 @@ Place le combustible dans l’emplacement dédié de la turbine ou automatise l�
 ## Power and compatibility
 
 - The turbine supplies energy directly to the copper output face or the outside of its service hatch when housed. Push and pull share the same FE budget for the current tick. The turbine neither accepts energy nor saves unused power.
+- Both output faces were tested in Spatial Ascension with Mekanism Universal Cables in Normal and Pull modes, Pipez Energy Pipes, Powah Energy Cables, and Ender IO Energy Conduits. With Pipez, use its wrench to set the connection next to the turbine or hatch to Extract.
 - With default settings and full daylight, the four-mirror starter produces **224 FE/t**. A glass canopy with eight exposed collectors and three shaft sections produces **416 FE/t**. Each extra collector and shaft adds 32 FE/t before weather and shade. Glass collectors count in complete rings.
 - A roof ring only counts when its chunks are loaded. The turbine does not force chunk loading. The chimney outlet requires an open sky in dimensions that have daylight.
 - The front panel reports the last completed tick's delivery. A running turbine with a full or disconnected receiver can show available output and zero delivered.

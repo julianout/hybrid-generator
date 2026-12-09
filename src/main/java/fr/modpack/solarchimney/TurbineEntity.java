@@ -241,10 +241,9 @@ final class TurbineEntity extends BlockEntity {
         }
         SolarData configuredData = serverData(level);
         if (checkedFace != face) {
-            if (checkedFace != null) {
-                level.invalidateCapabilities(worldPosition.relative(checkedFace));
+            if (checkedFace == null) {
+                level.invalidateCapabilities(worldPosition.relative(face));
             }
-            level.invalidateCapabilities(worldPosition.relative(face));
             checkedFace = face;
             invalidateStructure();
         }
