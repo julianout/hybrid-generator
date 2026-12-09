@@ -26,13 +26,13 @@ final class SolarConfig {
     static {
         var builder = new ModConfigSpec.Builder();
         builder.push("structure");
-        MIN_HEIGHT = builder.comment("Minimum number of stacked shaft blocks above the turbine.")
+        MIN_HEIGHT = builder.comment("Minimum chimney height for the glass canopy layout.")
             .defineInRange("minimumHeight", DEFAULTS.minHeight(), 1, SHAFT_LIMIT);
         MAX_HEIGHT = builder.comment("Tallest valid shaft. Values under minimumHeight use minimumHeight instead.")
             .defineInRange("maximumHeight", DEFAULTS.maxHeight(), 1, SHAFT_LIMIT);
-        MIN_RADIUS = builder.comment("Minimum ring radius of the square collector roof, in blocks from the shaft.")
+        MIN_RADIUS = builder.comment("Minimum canopy ring radius. A mirror field needs four aimed mirrors per unit.")
             .defineInRange("minimumRadius", DEFAULTS.minRadius(), 1, RADIUS_LIMIT);
-        MAX_RADIUS = builder.comment("Largest counted collector ring. Values under minimumRadius use minimumRadius instead.")
+        MAX_RADIUS = builder.comment("Largest counted canopy ring. Mirror range is this value plus two blocks.")
             .defineInRange("maximumRadius", DEFAULTS.maxRadius(), 1, RADIUS_LIMIT);
         RESCAN_TICKS = builder.comment("Ticks between roof, shaft and shade checks.")
             .defineInRange("rescanTicks", DEFAULTS.rescanTicks(), 1, 200);

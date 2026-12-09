@@ -1,0 +1,111 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "solar_chimney:block/beam_steel",
+    "beam": "solar_chimney:block/beam_steel",
+    "steel": "solar_chimney:block/bolted_steel",
+    "iron": "solar_chimney:block/cast_iron",
+    "mirror": "solar_chimney:block/silver_reflector",
+    "aperture": "solar_chimney:block/receiver_aperture",
+    "footing": "solar_chimney:block/housing_footing",
+    "plating": "solar_chimney:block/housing_plating",
+    "collector": "solar_chimney:block/housing_aperture",
+    "column": "solar_chimney:block/housing_column",
+    "copper": "solar_chimney:block/copper",
+    "brass": "solar_chimney:block/rotor",
+    "dark": "solar_chimney:block/receiver_recess"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        -0.45
+      ],
+      "to": [
+        16,
+        16,
+        2
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#column"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#column"
+        },
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#column"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#column"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#column"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#column"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        15,
+        0
+      ],
+      "to": [
+        16,
+        16.35,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#steel"
+        }
+      }
+    }
+  ]
+}

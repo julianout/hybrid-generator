@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " H ",
+    "FSF",
+    " H "
+  ],
+  "key": {
+    "H": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    },
+    "F": {
+      "tag": "solar_chimney:recipe_ingredients/gold_ingot"
+    },
+    "S": {
+      "item": "solar_chimney:shaft_t2"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:shaft_t3",
+    "count": 1
+  }
+}

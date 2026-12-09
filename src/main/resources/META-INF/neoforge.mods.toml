@@ -7,7 +7,7 @@ modId = "solar_chimney"
 version = "${modVersion}"
 displayName = "Solar Chimney"
 description = '''
-Build a glass canopy and a chimney around a turbine to deliver Forge Energy directly from sunlight.
+Assemble a solar plant with elevated mirrors or a glass canopy. Upgrade the chimney in tiers and use backup fuel when sunlight runs out.
 '''
 
 [[dependencies.solar_chimney]]

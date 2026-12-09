@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " R ",
+    "ICI",
+    " R "
+  ],
+  "key": {
+    "R": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    },
+    "C": {
+      "item": "solar_chimney:concentrator_casing"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:service_hatch",
+    "count": 1
+  }
+}

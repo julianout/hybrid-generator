@@ -4,10 +4,13 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -85,13 +88,41 @@ final class TurbineBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (player instanceof ServerPlayer serverPlayer && !serverPlayer.isSpectator()
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
+        if (!state.is(replacement.getBlock()) && level instanceof ServerLevel serverLevel
             && level.getBlockEntity(pos) instanceof TurbineEntity turbine) {
+            serverLevel.invalidateCapabilities(pos.relative(state.getValue(FACING)));
+            ItemStack contents = turbine.fuelSlot().getStackInSlot(0);
+            if (!contents.isEmpty()) {
+                turbine.fuelSlot().setStackInSlot(0, ItemStack.EMPTY);
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), contents);
+            }
+        }
+        super.onRemove(state, level, pos, replacement, moving);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        return openMenu(level, player, level.getBlockEntity(pos) instanceof TurbineEntity turbine ? turbine : null);
+    }
+
+    static InteractionResult openMenu(Level level, Player player, @Nullable TurbineEntity turbine) {
+        if (turbine == null) {
+            return InteractionResult.PASS;
+        }
+        if (player instanceof ServerPlayer serverPlayer && !serverPlayer.isSpectator()) {
             serverPlayer.openMenu(new SimpleMenuProvider(
                 (id, inventory, viewer) -> new TurbineMenu(id, inventory, turbine),
                 Component.translatable("menu.solar_chimney.turbine")));
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previous, boolean moved) {
+        super.onPlace(state, level, pos, previous, moved);
+        if (level instanceof ServerLevel serverLevel && !previous.is(this)) {
+            serverLevel.invalidateCapabilities(pos.relative(state.getValue(FACING)));
+        }
     }
 }

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CIC",
+    "ISI",
+    "CRC"
+  ],
+  "key": {
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "S": {
+      "item": "solar_chimney:shaft"
+    },
+    "R": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:receiver",
+    "count": 1
+  }
+}

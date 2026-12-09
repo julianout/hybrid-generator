@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "part=frame": {
+      "model": "solar_chimney:block/concentrator_casing"
+    },
+    "part=base_corner": {
+      "model": "solar_chimney:block/concentrator_base_corner"
+    },
+    "part=corner": {
+      "model": "solar_chimney:block/concentrator_corner"
+    },
+    "part=footing": {
+      "model": "solar_chimney:block/concentrator_footing"
+    },
+    "part=grille": {
+      "model": "solar_chimney:block/concentrator_grille"
+    },
+    "part=aperture": {
+      "model": "solar_chimney:block/concentrator_aperture"
+    },
+    "part=column": {
+      "model": "solar_chimney:block/concentrator_column"
+    },
+    "part=rotor": {
+      "model": "solar_chimney:block/concentrator_rotor"
+    }
+  }
+}

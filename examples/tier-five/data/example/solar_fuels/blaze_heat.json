@@ -1,0 +1,7 @@
+{
+  "item_tag": "example:solar_chimney/blaze_fuels",
+  "minimum_tier": 5,
+  "burn_ticks": 900,
+  "fe_per_tick": 1000,
+  "color": "#EF91FF"
+}

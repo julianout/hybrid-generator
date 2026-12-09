@@ -3,6 +3,14 @@
   "values": [
     "solar_chimney:turbine",
     "solar_chimney:shaft",
+    "solar_chimney:shaft_t2",
+    "solar_chimney:shaft_t3",
+    "solar_chimney:shaft_t4",
+    "solar_chimney:receiver",
+    "solar_chimney:heliostat",
+    "solar_chimney:gantry",
+    "solar_chimney:concentrator_casing",
+    "solar_chimney:service_hatch",
     "solar_chimney:collector"
   ]
 }

@@ -1,0 +1,7 @@
+{
+  "item_tag": "solar_chimney:fuels/dense_carbon",
+  "minimum_tier": 4,
+  "burn_ticks": 800,
+  "fe_per_tick": 720,
+  "color": "#FFE5B0"
+}

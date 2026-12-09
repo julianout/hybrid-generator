@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "CGC",
+    "ICI"
+  ],
+  "key": {
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "G": {
+      "tag": "solar_chimney:recipe_ingredients/glass_pane"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:concentrator_casing",
+    "count": 8
+  }
+}

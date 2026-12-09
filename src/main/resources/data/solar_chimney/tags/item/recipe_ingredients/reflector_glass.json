@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#solar_chimney:recipe_ingredients/glass_pane",
+    "solar_chimney:collector"
+  ]
+}

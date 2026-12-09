@@ -1,0 +1,7 @@
+{
+  "item_tag": "solar_chimney:fuels/metallurgical_coke",
+  "minimum_tier": 3,
+  "burn_ticks": 600,
+  "fe_per_tick": 360,
+  "color": "#FFC98B"
+}

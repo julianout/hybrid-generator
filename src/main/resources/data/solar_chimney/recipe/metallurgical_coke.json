@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "ingredient": {
+    "tag": "solar_chimney:fuels/coal_briquette"
+  },
+  "result": {
+    "id": "solar_chimney:metallurgical_coke"
+  },
+  "experience": 0.1,
+  "cookingtime": 120
+}

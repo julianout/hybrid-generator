@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'fr.modpack.solarchimney'
-version = '1.0.0'
+version = '1.4.0'
 base.archivesName = 'solar-chimney'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -57,5 +57,11 @@ processResources {
     inputs.property('modVersion', version)
     filesMatching('META-INF/neoforge.mods.toml') {
         expand(modVersion: project.version)
+    }
+}
+
+tasks.named('processGameTestResources') {
+    from('examples/tier-five/data') {
+        into 'data'
     }
 }

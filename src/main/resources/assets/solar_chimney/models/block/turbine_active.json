@@ -2,6 +2,7 @@
   "parent": "solar_chimney:block/turbine_casing",
   "render_type": "minecraft:translucent",
   "textures": {
-    "socket": "solar_chimney:block/socket_active"
+    "socket": "solar_chimney:block/socket_active",
+    "indicator": "solar_chimney:block/indicator_active"
   }
 }

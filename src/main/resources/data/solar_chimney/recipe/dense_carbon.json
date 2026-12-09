@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " I ",
+    "CCC",
+    " I "
+  ],
+  "key": {
+    "C": {
+      "tag": "solar_chimney:fuels/metallurgical_coke"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:dense_carbon",
+    "count": 1
+  }
+}

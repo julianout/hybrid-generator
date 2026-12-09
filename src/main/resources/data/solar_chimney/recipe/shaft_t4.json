@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " H ",
+    "FSF",
+    " H "
+  ],
+  "key": {
+    "H": {
+      "tag": "solar_chimney:recipe_ingredients/diamond"
+    },
+    "F": {
+      "tag": "solar_chimney:recipe_ingredients/quartz"
+    },
+    "S": {
+      "item": "solar_chimney:shaft_t3"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:shaft_t4",
+    "count": 1
+  }
+}
