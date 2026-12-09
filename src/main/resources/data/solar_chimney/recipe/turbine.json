@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "CRC",
+    "IFI"
+  ],
+  "key": {
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    },
+    "R": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    },
+    "F": {
+      "tag": "solar_chimney:recipe_ingredients/turbine_core"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:turbine",
+    "count": 1
+  }
+}

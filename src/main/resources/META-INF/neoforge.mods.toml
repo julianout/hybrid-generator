@@ -1,0 +1,25 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "solar_chimney"
+version = "${modVersion}"
+displayName = "Solar Chimney"
+description = '''
+Build a glass canopy and a chimney around a turbine to deliver Forge Energy directly from sunlight.
+'''
+
+[[dependencies.solar_chimney]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.solar_chimney]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"

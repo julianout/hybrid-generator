@@ -1,0 +1,4 @@
+{
+  "parent": "solar_chimney:block/turbine_casing",
+  "render_type": "minecraft:translucent"
+}

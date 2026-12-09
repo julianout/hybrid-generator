@@ -1,0 +1,14 @@
+/.gradle/
+/build/
+/run/
+/.idea/
+/.vscode/
+/.classpath
+/.project
+/.settings/
+/*.iml
+*.log
+.env
+.env.*
+*.key
+*.pem
