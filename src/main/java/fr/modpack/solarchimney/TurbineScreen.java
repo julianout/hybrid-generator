@@ -1,6 +1,7 @@
 package fr.modpack.solarchimney;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -9,6 +10,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 
 final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     private static final String KEY = "screen.solar_chimney.";
@@ -23,7 +25,14 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     private static final int GREEN = 0xFF245E3C;
     private static final int WARNING = 0xFF75420B;
     private static final int BAR_BACKGROUND = 0xFF292D2B;
-    private static final int CARD_WIDTH = 80;
+    private static final int PANEL_WIDTH = 165;
+    private static final int FUEL_TOP = 33;
+    private static final int PRODUCTION_TOP = 80;
+    private static final int CARDS_TOP = 111;
+    private static final int SLOT_PANEL_HEIGHT = 26;
+    private static final int GAUGE_HEIGHT = 26;
+    private static final int COOLED_FUEL_WIDTH = 91;
+    private static final int COOLANT_PANEL = 96;
 
     private final TurbinePreview preview = new TurbinePreview();
     private final SolarBuildGuide buildGuide = new SolarBuildGuide();
@@ -39,7 +48,11 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     private Button previousPage;
     private Button nextPage;
     private Button outlineToggle;
+    private Button designToggle;
     private Button assemble;
+    private Button prepareExtension;
+    private Button purgeCoolant;
+    private GeneratorCardPanel cards;
 
     TurbineScreen(TurbineMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -49,12 +62,12 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     protected void init() {
         rotating = false;
         imageWidth = Math.min(width - 10, Math.clamp(width * 82 / 100, 310, 420));
-        imageHeight = Math.min(height - 10, 230);
+        imageHeight = Math.min(height - 10, 238);
         super.init();
         quickCraftSlots.clear();
         isQuickCrafting = false;
         int right = rightPanel() - leftPos;
-        menu.positionSlots(right + 5, 90, right + 1, imageHeight - 80);
+        menu.positionSlots(right + 5, FUEL_TOP + 18, right + 1, imageHeight - 80);
         var language = minecraft.getLanguageManager().getSelected();
         numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag(language.replace('_', '-')));
         int left = leftPos + 9;
@@ -75,16 +88,34 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
                 minecraft.player.closeContainer();
             }
         }).bounds(edge - outlinesWidth - 19, topPos + 31, outlinesWidth, 16).build());
+        int designWidth = Math.max(font.width(Component.translatable(BUILD + "canopy")), font.width(Component.translatable(BUILD + "mirrors"))) + 9;
+        designToggle = addRenderableWidget(Button.builder(Component.translatable(BUILD + "canopy"), button -> {
+            if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, TurbineMenu.SWITCH_DESIGN_BUTTON);
+        }).bounds(edge - outlinesWidth - designWidth - 22, topPos + 31, designWidth, 16).build());
         assemble = addRenderableWidget(Button.builder(Component.translatable(BUILD + "button"), button -> {
             if (minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, TurbineMenu.ASSEMBLE_BUTTON);
             }
+        }).bounds(left, footer, width, 16).build());
+        prepareExtension = addRenderableWidget(Button.builder(Component.translatable(BUILD + "prepare_extension"), button -> {
+            if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, TurbineMenu.PREPARE_EXTENSION_BUTTON);
         }).bounds(left, footer, width, 16).build());
         int pageWidth = Math.max(font.width(guideTitle("previous")), font.width(guideTitle("next"))) + 10;
         previousPage = addRenderableWidget(Button.builder(guideTitle("previous"), button -> changePage(-1))
             .bounds(left + 5, footer, pageWidth, 15).build());
         nextPage = addRenderableWidget(Button.builder(guideTitle("next"), button -> changePage(1))
             .bounds(edge - pageWidth - 5, footer, pageWidth, 15).build());
+        cards = new GeneratorCardPanel(menu, leftPos, topPos, right, CARDS_TOP, PANEL_WIDTH, this::addRenderableWidget, () -> {
+            quickCraftSlots.clear();
+            isQuickCrafting = false;
+        });
+        purgeCoolant = addRenderableWidget(Button.builder(Component.literal("×"), button -> {
+            if (minecraft.gameMode != null) {
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, TurbineMenu.PURGE_COOLANT_BUTTON);
+            }
+        }).bounds(rightPanel() + PANEL_WIDTH - 17, topPos + FUEL_TOP + 2, 14, 11)
+            .tooltip(Tooltip.create(Component.translatable(KEY + "cooling_purge"))).build());
+        purgeCoolant.visible = menu.incompatibleCoolant();
         updateGuideButtons();
     }
 
@@ -92,6 +123,8 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     protected void containerTick() {
         super.containerTick();
         updateGuideButtons();
+        cards.update();
+        purgeCoolant.visible = menu.incompatibleCoolant();
     }
 
     private void changePage(int offset) {
@@ -108,8 +141,19 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         var result = menu.assemblyResult();
         assemble.visible = !showingGuide && result != StarterAssembly.Result.COMPLETE;
         outlineToggle.visible = assemble.visible;
+        designToggle.visible = assemble.visible;
+        designToggle.setMessage(Component.translatable(BUILD + (menu.design() == StarterAssembly.Design.CANOPY ? "canopy" : "mirrors")));
+        designToggle.setTooltip(Tooltip.create(Component.translatable(BUILD + "switch_design").append("\n")
+            .append(Component.translatable(BUILD + "plan_power", numbers.format(menu.assemblyPower())))));
         assemble.active = result == StarterAssembly.Result.READY || result == StarterAssembly.Result.FAILED
             || result == StarterAssembly.Result.PROTECTED;
+        var extension = menu.extensionResult();
+        prepareExtension.visible = !showingGuide && !assemble.visible && extension != StarterAssembly.Result.COMPLETE;
+        prepareExtension.active = extension == StarterAssembly.Result.READY;
+        var hint = extension == StarterAssembly.Result.BLOCKED || extension == StarterAssembly.Result.PROTECTED
+            || extension == StarterAssembly.Result.UNLOADED ? Component.translatable(BUILD + extension.name().toLowerCase(Locale.ROOT))
+            : Component.translatable(BUILD + "extension_cost", menu.extensionCost(), menu.extensionMissing());
+        prepareExtension.setTooltip(Tooltip.create(hint));
     }
 
     private static Component guideTitle(String key) {
@@ -126,15 +170,44 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
                 graphics.renderTooltip(font, hint, mouseX, mouseY);
                 return;
             }
-            if (inside(mouseX, mouseY, rightPanel(), topPos + 6, 178, 17)) {
+            if (inside(mouseX, mouseY, rightPanel(), topPos + 6, PANEL_WIDTH, 17)) {
                 hint = statusLabel();
-            } else if (inside(mouseX, mouseY, rightPanel(), topPos + 50, CARD_WIDTH, 28)) {
-                hint = rate(menu.potential());
-            } else if (inside(mouseX, mouseY, rightPanel() + 85, topPos + 50, CARD_WIDTH, 28)) {
-                hint = rate(menu.delivered());
-            } else if (inside(mouseX, mouseY, rightPanel() + 170, topPos + 50, 8, imageHeight - 56)) {
-                hint = Component.translatable(KEY + "output_ratio",
-                    numbers.format(menu.delivered()), numbers.format(menu.potential()));
+            } else if (hoveredSlot == menu.getSlot(TurbineMenu.FUEL_RETURN_SLOT)) {
+                if (!hoveredSlot.hasItem()) hint = Component.translatable(KEY + "fuel_return_slot");
+            } else if (inside(mouseX, mouseY, rightPanel(), topPos + FUEL_TOP,
+                menu.coolingEnabled() ? COOLED_FUEL_WIDTH : PANEL_WIDTH, GAUGE_HEIGHT + 18)
+                && !(hoveredSlot == menu.getSlot(TurbineMenu.FUEL_SLOT) && hoveredSlot.hasItem())) {
+                hint = menu.fuelTier() == 0 ? Component.translatable(KEY + "fuel") : Component.translatable(KEY + "fuel_detail",
+                    menu.fuelTier(), numbers.format(menu.fuelRate()));
+            } else if (menu.coolingEnabled() && inside(mouseX, mouseY, rightPanel() + COOLANT_PANEL, topPos + FUEL_TOP,
+                PANEL_WIDTH - COOLANT_PANEL, GAUGE_HEIGHT + 18) && !(purgeCoolant.visible && purgeCoolant.isMouseOver(mouseX, mouseY))) {
+                int amount = menu.coolantAmount();
+                var name = amount == 0 ? Component.translatable(KEY + "cooling_empty") : menu.coolantFluid().getFluidType().getDescription();
+                var lines = new ArrayList<Component>();
+                lines.add(Component.translatable(KEY + "cooling_amount", name, numbers.format(amount),
+                    numbers.format(TurbineCooling.TANK_CAPACITY)));
+                lines.add(Component.translatable(KEY + "cooling_heat", 100 * menu.coolingHeat() / TurbineCooling.MAX_HEAT));
+                lines.add(Component.translatable(KEY + (menu.incompatibleCoolant() ? "cooling_wrong_tier" : "cooling_fill")));
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+                return;
+            } else if (inside(mouseX, mouseY, rightPanel(), topPos + PRODUCTION_TOP, PANEL_WIDTH, 28)) {
+                hint = Component.translatable(KEY + "max_production", numbers.format(menu.production()));
+            } else if (cards.visible() && inside(mouseX, mouseY, rightPanel(), topPos + CARDS_TOP, PANEL_WIDTH, SLOT_PANEL_HEIGHT)
+                && !(hoveredSlot != null && hoveredSlot.hasItem())) {
+                var lines = new ArrayList<Component>();
+                lines.add(Component.translatable(KEY + "upgrade_limit", menu.installedCards(), menu.maxUpgradeCards()));
+                if (menu.upgradeBonusPercent() > 0) {
+                    lines.add(Component.translatable(KEY + "upgrade_power", numbers.format(menu.upgradeBonusPercent())));
+                }
+                if (menu.fuelSavingPercent() > 0) {
+                    lines.add(Component.translatable(KEY + "upgrade_fuel", menu.fuelSavingPercent()));
+                }
+                if (menu.storageCapacity() > 0 || menu.bufferedEnergy() > 0) {
+                    lines.add(Component.translatable(KEY + "upgrade_storage", numbers.format(menu.bufferedEnergy()),
+                        numbers.format(menu.storageCapacity())));
+                }
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+                return;
             }
             if (hint != null) {
                 graphics.renderTooltip(font, hint, mouseX, mouseY);
@@ -190,7 +263,7 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         drawText(graphics, Component.translatable(KEY + "tier_title", title, menu.tier()),
             x + 8, y + 10, rightPanel() - x - 16, TEXT);
         var status = statusLabel();
-        boolean generating = menu.reason() == SolarStructure.Reason.GENERATING;
+        boolean generating = menu.delivered() > 0 && !menu.throttledByHeat();
         int statusWidth = Math.min(font.width(status), 170);
         int statusX = right - 8 - statusWidth;
         graphics.fill(statusX - 7, y + 12, statusX - 3, y + 16, generating ? GREEN : WARNING);
@@ -199,7 +272,9 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         renderStructure(graphics, x + 9, y + 35, rightPanel() - x - 18, bottom, partialTick);
         renderProduction(graphics, rightPanel(), y, bottom);
         for (var slot : menu.slots) {
-            frame(graphics, leftPos + slot.x - 1, topPos + slot.y - 1, 18, 18);
+            if (slot.isActive()) {
+                frame(graphics, leftPos + slot.x - 1, topPos + slot.y - 1, 18, 18);
+            }
         }
     }
 
@@ -207,11 +282,11 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         var title = showingGuide ? guideTitle("open")
             : outlineToggle.visible || width < 160 ? Component.translatable(BUILD + "structure")
             : Component.translatable(KEY + "structure");
-        int controlWidth = guideToggle.getWidth() + (outlineToggle.visible ? outlineToggle.getWidth() + 3 : 0);
-        drawText(graphics, title, x, y, width - controlWidth - 3, TEXT);
+        int controlWidth = guideToggle.getWidth() + (outlineToggle.visible ? outlineToggle.getWidth() + 3 : 0)
+            + (designToggle.visible ? designToggle.getWidth() + 3 : 0);
+        if (width - controlWidth > 6) drawText(graphics, title, x, y, width - controlWidth - 3, TEXT);
         int top = y + 16;
-        int details = imageHeight < 225 ? 24 : 0;
-        int previewBottom = showingGuide ? bottom - 6 : assemble.visible ? bottom - 57 : bottom - 45 - details;
+        int previewBottom = assemble.visible ? bottom - 57 : prepareExtension.visible ? bottom - 27 : bottom - 6;
         frame(graphics, x - 1, top - 1, width + 2, previewBottom - top + 2);
         if (showingGuide) {
             buildGuide.render(graphics, font, menu, guidePage, x, top, width, previewBottom - top);
@@ -226,22 +301,6 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         preview.draw(graphics, menu, x, top, width, previewHeight, partialTick);
         if (assemble.visible) {
             renderAssemblyItems(graphics, x, bottom);
-            return;
-        }
-
-        int diameter = menu.radius() == 0 ? 0 : menu.radius() * 2 + 1;
-        var structure = menu.housingLayers() > 0 ? Component.translatable(KEY + "housing_layers", menu.housingLayers())
-            : menu.usesMirrors() ? Component.translatable(KEY + "receiver_height", menu.height())
-            : Component.translatable(KEY + "shaft", menu.height());
-        var collectors = menu.usesMirrors() ? Component.translatable(KEY + "mirrors", menu.collectors())
-            : Component.translatable(KEY + "canopy", diameter, diameter);
-        var usable = Component.translatable(KEY + (menu.usesMirrors() ? "mirrors_clear" : "sunlit"), menu.sunlit(), menu.collectors());
-        drawText(graphics, structure, x, bottom - 38 - details, width, MUTED);
-        drawText(graphics, collectors, x, bottom - 26 - details, width, MUTED);
-        drawText(graphics, usable, x, bottom - 14 - details, width, MUTED);
-        if (details > 0) {
-            drawText(graphics, bonusLabel(), x, bottom - 26, width, MUTED);
-            drawText(graphics, outputLabel(), x, bottom - 14, width, MUTED);
         }
     }
 
@@ -253,11 +312,11 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         int x = left;
         boolean hasMissing = false;
         for (var part : StarterAssembly.Part.values()) {
-            int missing = menu.missing(part);
-            if (missing > 0) {
+            int required = menu.required(part);
+            if (required > 0) {
                 var icon = new ItemStack(part.item());
                 graphics.renderItem(icon, x, bottom - 43);
-                graphics.renderItemDecorations(font, icon, x, bottom - 43, Integer.toString(missing));
+                graphics.renderItemDecorations(font, icon, x, bottom - 43, Integer.toString(required));
                 x += 20;
                 hasMissing = true;
             }
@@ -275,10 +334,12 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         int x = assemble.getX();
         int y = topPos + imageHeight - 43;
         for (var part : StarterAssembly.Part.values()) {
-            int missing = menu.missing(part);
-            if (missing > 0) {
+            int required = menu.required(part);
+            if (required > 0) {
                 if (inside(mouseX, mouseY, x, y, 18, 18)) {
-                    return Component.translatable(BUILD + "need", missing, new ItemStack(part.item()).getHoverName());
+                    int missing = menu.missing(part);
+                    return missing == 0 ? Component.translatable(BUILD + "need", required, part.item().getDefaultInstance().getHoverName())
+                        : Component.translatable(BUILD + "need_missing", required, part.item().getDefaultInstance().getHoverName(), missing);
                 }
                 x += 20;
             }
@@ -287,49 +348,61 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     }
 
     private void renderProduction(GuiGraphics graphics, int x, int y, int bottom) {
-        drawText(graphics, Component.translatable(KEY + "generation"), x, y + 35, 165, TEXT);
-        powerCard(graphics, x, y + 50, KEY + "available", menu.potential());
-        powerCard(graphics, x + 85, y + 50, KEY + "delivered_short", menu.delivered());
+        int powerY = y + PRODUCTION_TOP;
+        int production = menu.delivered();
+        frame(graphics, x, powerY, PANEL_WIDTH, 28);
+        graphics.fill(x + 1, powerY + 1, x + PANEL_WIDTH - 1, powerY + 27, 0xFFB7B7B7);
+        drawText(graphics, Component.translatable(KEY + "generation"), x + 5, powerY + 4, PANEL_WIDTH - 10, MUTED);
+        drawText(graphics, rate(production), x + 5, powerY + 16, PANEL_WIDTH - 10, production > 0 ? GREEN : TEXT);
 
-        graphics.fill(x, y + 85, x + 165, y + 111, 0xFFB7B7B7);
-        graphics.renderOutline(x, y + 85, 165, 26, TRIM);
-        var fuel = menu.fuelTier() == 0 ? Component.translatable(KEY + "fuel") : Component.translatable(KEY + "fuel_detail",
-            menu.fuelTier(), numbers.format(menu.fuelRate()));
-        drawText(graphics, fuel, x + 27, y + 89, 134, TEXT);
-        frame(graphics, x + 27, y + 101, 133, 6);
-        graphics.fill(x + 28, y + 102, x + 159, y + 106, BAR_BACKGROUND);
-        int filled = 131 * menu.fuelProgress() / 1_000;
-        if (filled > 0) {
-            graphics.fillGradient(x + 28, y + 102, x + 28 + filled, y + 106, 0xFFFFD798, 0xFFB96924);
+        int fuelY = y + FUEL_TOP;
+        int fuelWidth = menu.coolingEnabled() ? COOLED_FUEL_WIDTH : PANEL_WIDTH;
+        int gaugePanelHeight = GAUGE_HEIGHT + 18;
+        graphics.fill(x, fuelY, x + fuelWidth, fuelY + gaugePanelHeight, 0xFFB7B7B7);
+        graphics.renderOutline(x, fuelY, fuelWidth, gaugePanelHeight, TRIM);
+        drawText(graphics, Component.translatable(KEY + "fuel"), x + 5, fuelY + 3, fuelWidth - 10, TEXT);
+        graphics.drawString(font, "›", x + 24, fuelY + 22, MUTED, false);
+        renderGauge(graphics, x + fuelWidth - 21, fuelY + 14, 16,
+            menu.fuelProgress(), 1000, 0xFFFFD798, 0xFFB96924);
+        if (menu.coolingEnabled()) {
+            int coolantX = x + COOLANT_PANEL;
+            int coolantWidth = PANEL_WIDTH - COOLANT_PANEL;
+            graphics.fill(coolantX, fuelY, coolantX + coolantWidth, fuelY + gaugePanelHeight, 0xFFB7B7B7);
+            graphics.renderOutline(coolantX, fuelY, coolantWidth, gaugePanelHeight, TRIM);
+            drawText(graphics, Component.translatable(KEY + "cooling_label"), coolantX + 5, fuelY + 3,
+                coolantWidth - (purgeCoolant.visible ? 23 : 10), menu.incompatibleCoolant() ? WARNING : TEXT);
+            int tint = menu.coolantColor();
+            int rgb = (tint == -1 ? IClientFluidTypeExtensions.of(menu.coolantFluid().getFluidType()).getTintColor() : tint) & 0xFFFFFF;
+            renderGauge(graphics, coolantX + coolantWidth - 21, fuelY + 14, 16, menu.coolantAmount(),
+                TurbineCooling.TANK_CAPACITY, 0xFF000000 | rgb, 0xFF000000 | (rgb & 0xFEFEFE) >> 1);
         }
+        cards.background(graphics, leftPos, topPos);
+        cards.labels(graphics, font, leftPos, topPos);
 
-        if (imageHeight >= 225) {
-            drawText(graphics, bonusLabel(), x, y + 118, 165, MUTED);
-            drawText(graphics, outputLabel(), x, y + 129, 165, MUTED);
-        }
-        drawText(graphics, playerInventoryTitle, x, bottom - 92, 165, MUTED);
-        renderDeliveryBar(graphics, x + 170, y + 50, bottom - 6);
+        drawText(graphics, playerInventoryTitle, x, bottom - 92, PANEL_WIDTH, MUTED);
     }
 
-    private void renderDeliveryBar(GuiGraphics graphics, int x, int top, int bottom) {
-        frame(graphics, x, top, 8, bottom - top);
-        graphics.fill(x + 1, top + 1, x + 7, bottom - 1, BAR_BACKGROUND);
-        if (menu.potential() <= 0) {
-            return;
-        }
-        int filled = (int) ((bottom - top - 2L) * Math.min(menu.delivered(), menu.potential()) / menu.potential());
-        if (filled > 0) {
-            int fillTop = bottom - 1 - filled;
-            graphics.fillGradient(x + 1, fillTop, x + 7, bottom - 1, 0xFF55FFA6, 0xFF25BE79);
-            graphics.fill(x + 1, fillTop, x + 2, bottom - 1, 0xFF9AFFC8);
-        }
-    }
+    private void renderGauge(GuiGraphics graphics, int x, int y, int width, int amount, int capacity, int topColor, int bottomColor) {
+        int bodyTop = y + 3;
+        int bodyBottom = y + GAUGE_HEIGHT;
+        int center = x + width / 2;
+        graphics.fill(center - 4, y, center + 4, bodyTop, TRIM);
+        graphics.fill(center - 3, y + 1, center + 3, bodyTop, RECESS);
+        frame(graphics, x, bodyTop, width, bodyBottom - bodyTop);
+        graphics.fill(x + 1, bodyTop + 1, x + width - 1, bodyBottom - 1, BAR_BACKGROUND);
 
-    private void powerCard(GuiGraphics graphics, int x, int y, String label, int energy) {
-        frame(graphics, x, y, CARD_WIDTH, 28);
-        graphics.fill(x + 1, y + 1, x + CARD_WIDTH - 1, y + 27, 0xFFB7B7B7);
-        drawText(graphics, Component.translatable(label), x + 5, y + 4, CARD_WIDTH - 10, MUTED);
-        drawText(graphics, rate(energy), x + 5, y + 16, CARD_WIDTH - 10, energy > 0 ? GREEN : TEXT);
+        int left = x + 2;
+        int right = x + width - 2;
+        int top = bodyTop + 2;
+        int bottom = bodyBottom - 2;
+        graphics.fill(left, top, right, bottom, 0xFF484E4B);
+        int filled = (bottom - top) * Math.clamp(amount, 0, capacity) / capacity;
+        if (filled > 0) {
+            graphics.fillGradient(left, bottom - filled, right, bottom, topColor, bottomColor);
+        }
+        for (int divider = top + 4; divider < bottom; divider += 5) {
+            graphics.fill(left, divider, right, divider + 1, BAR_BACKGROUND);
+        }
     }
 
     private Component statusLabel() {
@@ -339,15 +412,12 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
         if (menu.reason() == SolarStructure.Reason.CASING_INCOMPLETE) {
             return Component.translatable("status.solar_chimney.casing_incomplete", menu.missingHousingPieces());
         }
+        if (menu.throttledByHeat() && (menu.reason() == SolarStructure.Reason.GENERATING
+            || menu.reason() == SolarStructure.Reason.FUEL_GENERATING)) {
+            return Component.translatable("status.solar_chimney.heat_throttled");
+        }
+        if (menu.production() > 0 && menu.delivered() == 0) return Component.translatable(KEY + "no_energy_demand");
         return Component.translatable("status.solar_chimney." + menu.reason().name().toLowerCase(Locale.ROOT));
-    }
-
-    private Component bonusLabel() {
-        return Component.translatable(KEY + "bonus", numbers.format(menu.tierBonus()));
-    }
-
-    private Component outputLabel() {
-        return Component.translatable(KEY + "output", Component.translatable("direction.solar_chimney." + menu.output().getName()));
     }
 
     private Component rate(int energy) {
@@ -359,7 +429,7 @@ final class TurbineScreen extends AbstractContainerScreen<TurbineMenu> {
     }
 
     private int rightPanel() {
-        return leftPos + imageWidth - 186;
+        return leftPos + imageWidth - 174;
     }
 
     private static void frame(GuiGraphics graphics, int x, int y, int width, int height) {

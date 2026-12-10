@@ -5,10 +5,15 @@ license = "All Rights Reserved"
 [[mods]]
 modId = "solar_chimney"
 version = "${modVersion}"
-displayName = "Solar Chimney"
+displayName = "Hybrid Generator"
+logoFile = "hybrid-generator-logo.png"
 description = '''
 Assemble a solar plant with elevated mirrors or a glass canopy. Upgrade the chimney in tiers and use backup fuel when sunlight runs out.
 '''
+
+[[mixins]]
+config = "hybrid-generator.spark.mixins.json"
+requiredMods = ["spark"]
 
 [[dependencies.solar_chimney]]
 modId = "neoforge"

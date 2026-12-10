@@ -14,7 +14,7 @@
       "tag": "solar_chimney:recipe_ingredients/quartz"
     },
     "S": {
-      "item": "solar_chimney:shaft_t3"
+      "tag": "solar_chimney:shaft_t3"
     }
   },
   "result": {

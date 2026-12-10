@@ -1,0 +1,13 @@
+{
+  "neoforge:conditions": [{ "type": "neoforge:false" }],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["GCG", "CRC", "III"],
+  "key": {
+    "G": { "tag": "solar_chimney:recipe_ingredients/hydro_glass" },
+    "C": { "tag": "solar_chimney:recipe_ingredients/copper_ingot" },
+    "R": { "tag": "solar_chimney:recipe_ingredients/redstone" },
+    "I": { "tag": "solar_chimney:recipe_ingredients/iron_ingot" }
+  },
+  "result": { "id": "solar_chimney:brine_dynamo", "count": 1 }
+}

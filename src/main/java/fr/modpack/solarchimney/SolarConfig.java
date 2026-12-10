@@ -1,5 +1,9 @@
 package fr.modpack.solarchimney;
 
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -7,9 +11,11 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 final class SolarConfig {
     static final int SHAFT_LIMIT = 64;
     static final int RADIUS_LIMIT = 16;
+    static final Cooling DEFAULT_COOLING = new Cooling(true, 16_000, 35);
     static final ModConfigSpec SPEC;
 
-    private static final Settings DEFAULTS = new Settings(3, 24, 1, 8, 10, 64, 32, 32, 16_384, 50, 25);
+    private static final Settings DEFAULTS = new Settings(3, 24, 1, 8, 10, 64, 32, 32, 16_384, 50, 25,
+        10, 10, UpgradeCards.readDefinitions(UpgradeCards.defaults()), DEFAULT_COOLING, true, 1, false);
     private static final ModConfigSpec.IntValue MIN_HEIGHT;
     private static final ModConfigSpec.IntValue MAX_HEIGHT;
     private static final ModConfigSpec.IntValue MIN_RADIUS;
@@ -21,6 +27,15 @@ final class SolarConfig {
     private static final ModConfigSpec.IntValue MAX_OUTPUT;
     private static final ModConfigSpec.IntValue RAIN_PERCENT;
     private static final ModConfigSpec.IntValue THUNDER_PERCENT;
+    private static final ModConfigSpec.IntValue MAX_UPGRADE_CARDS;
+    private static final ModConfigSpec.IntValue UPGRADE_BONUS_PER_CARD;
+    private static final ModConfigSpec.BooleanValue PRODUCTION_CARD_ENABLED;
+    private static final ModConfigSpec.IntValue PRODUCTION_CARD_MINIMUM_TIER;
+    private static final ModConfigSpec.ConfigValue<List<? extends UnmodifiableConfig>> UPGRADE_CARDS;
+    private static final ModConfigSpec.BooleanValue TEAM_ACCESS_ONLY;
+    private static final ModConfigSpec.BooleanValue COOLING_ENABLED;
+    private static final ModConfigSpec.IntValue COOLANT_FE_PER_MB;
+    private static final ModConfigSpec.IntValue DRY_OUTPUT_PERCENT;
     private static volatile Settings current = DEFAULTS;
 
     static {
@@ -45,12 +60,42 @@ final class SolarConfig {
             .defineInRange("fePerCollector", DEFAULTS.collectorOutput(), 0, 1_000_000);
         SHAFT_OUTPUT = builder.comment("Additional FE/t per installed shaft block before sunlight and weather.")
             .defineInRange("fePerShaft", DEFAULTS.shaftOutput(), 0, 1_000_000);
-        MAX_OUTPUT = builder.comment("Hard generation cap in FE/t. Set to 0 to disable generation.")
+        MAX_OUTPUT = builder.comment("Generation cap in FE/t before upgrade cards. Set to 0 to disable generation.")
             .defineInRange("maximumFePerTick", DEFAULTS.maxOutput(), 0, Integer.MAX_VALUE);
         RAIN_PERCENT = builder.comment("Percentage of normal sunlight output during rain.")
             .defineInRange("rainOutputPercent", DEFAULTS.rainPercent(), 0, 100);
         THUNDER_PERCENT = builder.comment("Percentage of normal sunlight output during a thunderstorm.")
             .defineInRange("thunderOutputPercent", DEFAULTS.thunderPercent(), 0, 100);
+        builder.pop();
+
+        builder.push("upgrades");
+        MAX_UPGRADE_CARDS = builder.comment("Maximum installed cards across all upgrade slots. Set to 0 to disable upgrades.")
+            .defineInRange("maxCards", DEFAULTS.maxUpgradeCards(), 0, Item.DEFAULT_MAX_STACK_SIZE);
+        UPGRADE_BONUS_PER_CARD = builder.comment("Production bonus in percent for each standard upgrade card.")
+            .defineInRange("bonusPercentPerCard", DEFAULTS.upgradeBonusPerCard(), 0, UpgradeCards.MAX_PERCENT_PER_CARD);
+        PRODUCTION_CARD_ENABLED = builder.comment("Whether standard production cards can be used as upgrades.")
+            .define("productionCardEnabled", DEFAULTS.productionCardEnabled());
+        PRODUCTION_CARD_MINIMUM_TIER = builder.comment("Minimum generator tier to install or activate a standard production card.")
+            .defineInRange("productionCardMinimumTier", DEFAULTS.productionCardMinimumTier(), 1, SHAFT_LIMIT + 1);
+        UPGRADE_CARDS = builder.comment("Extra upgrade cards. Craft a standard card with the item or #item_tag in craftWith.",
+                "Optional minimumTier defaults to 1. Set enabled = true to activate a variant. Color uses RGB hex.",
+                "Optional icon: production, efficiency or storage.")
+            .defineListAllowEmpty("cards", UpgradeCards::defaults, () -> UpgradeCards.defaults().getFirst(),
+                value -> value instanceof UnmodifiableConfig);
+        builder.pop();
+
+        builder.push("cooling");
+        COOLING_ENABLED = builder.comment("Whether Turbines heat up and use water to sustain generation.")
+            .define("enabled", DEFAULT_COOLING.enabled());
+        COOLANT_FE_PER_MB = builder.comment("Default energy per millibucket for coolants without a recipe profile override.")
+            .defineInRange("fePerMillibucket", DEFAULT_COOLING.fePerMillibucket(), 1, Integer.MAX_VALUE);
+        DRY_OUTPUT_PERCENT = builder.comment("Percentage of generation available at maximum temperature.")
+            .defineInRange("dryOutputPercent", DEFAULT_COOLING.dryOutputPercent(), 1, 100);
+        builder.pop();
+        builder.push("access");
+        TEAM_ACCESS_ONLY = builder.comment("Restricts manual controls on player-placed turbines to their owner and FTB Teams teammates.",
+                "Older turbines without an owner stay public. Automation is unaffected.")
+            .define("teamAccessOnly", DEFAULTS.teamAccessOnly());
         builder.pop();
         SPEC = builder.build();
     }
@@ -89,10 +134,21 @@ final class SolarConfig {
         int radius = MIN_RADIUS.get();
         current = new Settings(height, Math.max(height, MAX_HEIGHT.get()), radius, Math.max(radius, MAX_RADIUS.get()),
             RESCAN_TICKS.get(), BASE_OUTPUT.get(), COLLECTOR_OUTPUT.get(), SHAFT_OUTPUT.get(), MAX_OUTPUT.get(),
-            RAIN_PERCENT.get(), THUNDER_PERCENT.get());
+            RAIN_PERCENT.get(), THUNDER_PERCENT.get(), MAX_UPGRADE_CARDS.get(), UPGRADE_BONUS_PER_CARD.get(),
+            UpgradeCards.readDefinitions(UPGRADE_CARDS.get()),
+            new Cooling(COOLING_ENABLED.get(), COOLANT_FE_PER_MB.get(), DRY_OUTPUT_PERCENT.get()),
+            PRODUCTION_CARD_ENABLED.get(), PRODUCTION_CARD_MINIMUM_TIER.get(), TEAM_ACCESS_ONLY.get());
     }
 
     record Settings(int minHeight, int maxHeight, int minRadius, int maxRadius, int rescanTicks,
                     int baseOutput, int collectorOutput, int shaftOutput, int maxOutput,
-                    int rainPercent, int thunderPercent) {}
+                    int rainPercent, int thunderPercent, int maxUpgradeCards, int upgradeBonusPerCard,
+                    Map<String, UpgradeCards.Definition> upgradeCards, Cooling cooling, boolean productionCardEnabled,
+                    int productionCardMinimumTier, boolean teamAccessOnly) {
+        int upgradeSlots() {
+            return GeneratorUpgrades.activeSlots(this, GeneratorUpgrades.Support.ALL);
+        }
+    }
+
+    record Cooling(boolean enabled, int fePerMillibucket, int dryOutputPercent) {}
 }

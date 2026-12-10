@@ -1,0 +1,31 @@
+{
+  "neoforge:conditions": [{ "type": "neoforge:false" }],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GIG",
+    "SMS",
+    "GDG"
+  ],
+  "key": {
+    "G": {
+      "tag": "solar_chimney:recipe_ingredients/glass_pane"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/gold_ingot"
+    },
+    "S": {
+      "tag": "solar_chimney:brine_salts"
+    },
+    "M": {
+      "item": "solar_chimney:brine_membrane_t2"
+    },
+    "D": {
+      "tag": "solar_chimney:recipe_ingredients/diamond"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:brine_membrane_t3",
+    "count": 1
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "fluid_tag": "minecraft:water",
+  "maximum_tier": 2,
+  "cooling_per_tick": 10,
+  "color": "#408CCF"
+}

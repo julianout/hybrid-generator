@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " C ",
+    "IRI",
+    " C "
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:lapis_lazuli"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "R": {
+      "item": "solar_chimney:hydro_runner_t1"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:hydro_runner_t2",
+    "count": 1
+  }
+}

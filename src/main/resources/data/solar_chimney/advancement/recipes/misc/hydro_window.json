@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_part": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#solar_chimney:recipe_ingredients/hydro_glass"
+          }
+        ]
+      }
+    },
+    "has_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "solar_chimney:hydro_window"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_part",
+      "has_recipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "solar_chimney:hydro_window"
+    ]
+  }
+}

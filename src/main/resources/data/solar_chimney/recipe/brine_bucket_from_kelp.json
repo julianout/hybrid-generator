@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:bucket"
+    },
+    {
+      "tag": "solar_chimney:recipe_ingredients/saline_ice"
+    },
+    {
+      "tag": "solar_chimney:recipe_ingredients/saline_algae"
+    }
+  ],
+  "result": {
+    "id": "solar_chimney:brine_bucket",
+    "count": 1
+  }
+}

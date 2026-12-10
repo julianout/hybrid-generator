@@ -14,7 +14,7 @@
       "tag": "solar_chimney:recipe_ingredients/gold_ingot"
     },
     "S": {
-      "item": "solar_chimney:shaft_t2"
+      "tag": "solar_chimney:shaft_t2"
     }
   },
   "result": {

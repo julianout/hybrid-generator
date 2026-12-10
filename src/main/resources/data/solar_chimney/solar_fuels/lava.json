@@ -1,0 +1,7 @@
+{
+  "item_tag": "solar_chimney:fuels/lava",
+  "minimum_tier": 2,
+  "burn_ticks": 800,
+  "fe_per_tick": 160,
+  "color": "#EE7954"
+}

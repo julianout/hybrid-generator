@@ -62,24 +62,71 @@ final class StarterAssembly {
         return pieces;
     }
 
+    static int plannedMirrorCount(boolean usesMirrors, int collectors, int minimumMirrors) {
+        return usesMirrors && collectors >= minimumMirrors ? 0 : minimumMirrors;
+    }
+
+    static boolean hasCompletedStructure(SolarStructure.Status status, int minimumMirrors) {
+        if (!status.usesMirrors()) {
+            var settings = SolarConfig.settings();
+            return status.height() >= settings.minHeight() && status.radius() >= settings.minRadius();
+        }
+        return status.collectors() >= minimumMirrors && (!status.assembly().requested() || status.housingIntact());
+    }
+
     static Report inspect(ServerLevel level, ServerPlayer player, TurbineEntity turbine) {
+        var status = turbine.getStatus();
+        return inspect(level, player, turbine, !status.usesMirrors() && status.height() > 0 ? Design.CANOPY : Design.MIRRORS);
+    }
+
+    static List<Piece> canopy(BlockPos origin, int height, int radius) {
+        var pieces = new ArrayList<Piece>();
+        for (int section = 1; section <= height; section++) {
+            pieces.add(new Piece(origin.above(section), Part.SHAFT, Part.SHAFT.state()));
+        }
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                if (x != 0 || z != 0) pieces.add(new Piece(origin.offset(x, 1, z), Part.COLLECTOR, Part.COLLECTOR.state()));
+            }
+        }
+        return pieces;
+    }
+
+    static Report inspect(ServerLevel level, ServerPlayer player, TurbineEntity turbine, Design design) {
         var settings = SolarConfig.settings();
         var status = turbine.getStatus();
         int height = Math.max(1, status.height());
         int minimumMirrors = 4 * settings.minRadius();
-        boolean usingCanopy = !status.usesMirrors() && status.height() > 0;
-        boolean builtMirrorField = status.usesMirrors() && status.collectors() >= minimumMirrors
-            && (!status.assembly().requested() || status.housingIntact());
-        if (usingCanopy || builtMirrorField) {
+        if (hasCompletedStructure(status, minimumMirrors) && (status.usesMirrors() == (design == Design.MIRRORS))) {
             return Report.COMPLETE;
         }
+        int mirrorsToPlan = plannedMirrorCount(status.usesMirrors(), status.collectors(), minimumMirrors);
+        var origin = turbine.getBlockPos();
+        var front = turbine.getBlockState().getValue(TurbineBlock.FACING);
+        var planned = design == Design.CANOPY ? canopy(origin, settings.minHeight(), settings.minRadius())
+            : plan(origin, front, Math.min(height, settings.maxHeight()), mirrorsToPlan, settings.maxRadius() + 2);
+        return inspectPieces(level, player, planned);
+    }
+
+    static Report inspectExtension(ServerLevel level, ServerPlayer player, TurbineEntity turbine) {
+        var status = turbine.getStatus();
+        if (!status.housingIntact() || status.height() >= SolarConfig.settings().maxHeight()) return Report.COMPLETE;
+        var layer = new ArrayList<Piece>(8);
+        var floor = turbine.getBlockPos().above(status.height() + 1);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                if (x != 0 || z != 0) layer.add(new Piece(floor.offset(x, 0, z), Part.CASING, Part.CASING.state()));
+            }
+        }
+        return inspectPieces(level, player, layer);
+    }
+
+    private static Report inspectPieces(ServerLevel level, ServerPlayer player, List<Piece> planned) {
         var pieces = new ArrayList<Piece>();
         var required = new EnumMap<Part, Integer>(Part.class);
         BlockPos blocked = null;
         Result blocker = Result.READY;
-        var origin = turbine.getBlockPos();
-        var front = turbine.getBlockState().getValue(TurbineBlock.FACING);
-        for (var piece : plan(origin, front, Math.min(height, settings.maxHeight()), minimumMirrors, settings.maxRadius() + 2)) {
+        for (var piece : planned) {
             var spot = inspectSpot(level, piece);
             if (spot == Spot.DONE) {
                 continue;
@@ -121,10 +168,22 @@ final class StarterAssembly {
     }
 
     static Result assemble(ServerLevel level, ServerPlayer player, TurbineEntity turbine) {
+        var status = turbine.getStatus();
+        return assemble(level, player, turbine, !status.usesMirrors() && status.height() > 0 ? Design.CANOPY : Design.MIRRORS);
+    }
+
+    static Result assemble(ServerLevel level, ServerPlayer player, TurbineEntity turbine, Design design) {
+        return placeReport(level, player, turbine, inspect(level, player, turbine, design));
+    }
+
+    static Result assembleExtension(ServerLevel level, ServerPlayer player, TurbineEntity turbine) {
+        return placeReport(level, player, turbine, inspectExtension(level, player, turbine));
+    }
+
+    private static Result placeReport(ServerLevel level, ServerPlayer player, TurbineEntity turbine, Report report) {
         if (!player.getAbilities().mayBuild || player.isSpectator()) {
             return Result.PROTECTED;
         }
-        var report = inspect(level, player, turbine);
         if (report.result() != Result.READY) {
             return report.result();
         }
@@ -135,75 +194,48 @@ final class StarterAssembly {
         var snapshots = new ArrayList<BlockSnapshot>();
         try {
             if (!place(level, report.pieces(), snapshots)) {
-                rollback(level, snapshots);
+                StructurePlacement.rollback(level, snapshots);
                 return Result.BLOCKED;
             }
             boolean canceled = snapshots.size() == 1
                 ? EventHooks.onBlockPlace(player, snapshots.getFirst(), Direction.UP)
                 : EventHooks.onMultiBlockPlace(player, snapshots, Direction.UP);
             if (canceled) {
-                rollback(level, snapshots);
+                StructurePlacement.rollback(level, snapshots);
                 return Result.PROTECTED;
             }
             if (!missingFrom(player.getInventory(), report.required()).isEmpty()) {
-                rollback(level, snapshots);
+                StructurePlacement.rollback(level, snapshots);
                 return Result.MISSING;
             }
             for (var piece : report.pieces()) {
                 if (!piece.matches(level.getBlockState(piece.pos()))) {
-                    rollback(level, snapshots);
+                    StructurePlacement.rollback(level, snapshots);
                     return Result.BLOCKED;
                 }
             }
         } catch (RuntimeException error) {
-            rollback(level, snapshots);
+            StructurePlacement.rollback(level, snapshots);
             LogUtils.getLogger().warn("Could not assemble the solar starter at {}", turbine.getBlockPos(), error);
             return Result.FAILED;
         }
 
         removeMaterials(player.getInventory(), report.required());
-        for (var snapshot : snapshots) {
-            var pos = snapshot.getPos();
-            var oldState = snapshot.getState();
-            var newState = level.getBlockState(pos);
-            if (!newState.hasBlockEntity()) {
-                newState.onPlace(level, pos, oldState, false);
-            }
-            level.markAndNotifyBlock(pos, level.getChunkAt(pos), oldState, newState,
-                snapshot.getFlags(), Block.UPDATE_LIMIT);
-        }
+        StructurePlacement.notifyChanges(level, snapshots);
         turbine.invalidateStructure();
         player.getInventory().setChanged();
         return Result.COMPLETE;
     }
 
     private static boolean place(ServerLevel level, List<Piece> pieces, List<BlockSnapshot> snapshots) {
-        int firstSnapshot = level.capturedBlockSnapshots.size();
-        level.captureBlockSnapshots = true;
-        try {
+        return StructurePlacement.capture(level, snapshots, () -> {
             for (var piece : pieces) {
                 if (inspectSpot(level, piece) != Spot.EMPTY || !level.setBlock(piece.pos(), piece.state(), Block.UPDATE_ALL)) {
                     return false;
                 }
             }
             return true;
-        } finally {
-            level.captureBlockSnapshots = false;
-            var added = level.capturedBlockSnapshots.subList(firstSnapshot, level.capturedBlockSnapshots.size());
-            snapshots.addAll(added);
-            added.clear();
-        }
-    }
-
-    private static void rollback(ServerLevel level, List<BlockSnapshot> snapshots) {
-        level.restoringBlockSnapshots = true;
-        try {
-            for (var snapshot : snapshots.reversed()) {
-                snapshot.restore(Block.UPDATE_CLIENTS);
-            }
-        } finally {
-            level.restoringBlockSnapshots = false;
-        }
+        });
     }
 
     private static Map<Part, Integer> missingFrom(Inventory inventory, Map<Part, Integer> required) {
@@ -235,9 +267,11 @@ final class StarterAssembly {
         });
     }
 
+    enum Design { CANOPY, MIRRORS }
+
     enum Part {
         RECEIVER(ModContent.RECEIVER), CASING(ModContent.CONCENTRATOR_CASING), HATCH(ModContent.SERVICE_HATCH),
-        MIRROR(ModContent.HELIOSTAT), POST(ModContent.GANTRY);
+        MIRROR(ModContent.HELIOSTAT), POST(ModContent.GANTRY), SHAFT(ModContent.SHAFT), COLLECTOR(ModContent.COLLECTOR);
 
         private final Supplier<? extends Block> block;
 
@@ -272,6 +306,8 @@ final class StarterAssembly {
                 case MIRROR -> existing.is(MirrorField.HELIOSTATS) && (!existing.hasProperty(HeliostatBlock.FACING)
                     || existing.getValue(HeliostatBlock.FACING) == state.getValue(HeliostatBlock.FACING));
                 case POST -> existing.is(ModContent.GANTRY.get());
+                case SHAFT -> existing.is(SolarStructure.SHAFTS);
+                case COLLECTOR -> existing.is(SolarStructure.COLLECTORS);
             };
         }
     }

@@ -14,7 +14,7 @@
       "tag": "solar_chimney:recipe_ingredients/copper_ingot"
     },
     "C": {
-      "item": "solar_chimney:concentrator_casing"
+      "tag": "solar_chimney:concentrator_casings"
     }
   },
   "result": {

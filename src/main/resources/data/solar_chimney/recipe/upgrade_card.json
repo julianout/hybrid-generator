@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " Q ",
+    "CRC",
+    " G "
+  ],
+  "key": {
+    "Q": { "tag": "solar_chimney:recipe_ingredients/quartz" },
+    "C": { "tag": "solar_chimney:recipe_ingredients/copper_ingot" },
+    "R": { "tag": "solar_chimney:recipe_ingredients/redstone" },
+    "G": { "tag": "solar_chimney:recipe_ingredients/gold_ingot" }
+  },
+  "result": {
+    "id": "solar_chimney:upgrade_card",
+    "count": 1
+  }
+}

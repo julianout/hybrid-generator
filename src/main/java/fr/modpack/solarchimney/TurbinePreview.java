@@ -61,9 +61,9 @@ final class TurbinePreview implements AutoCloseable {
             pose.mulPose(Axis.YP.rotationDegrees(25 + menu.output().toYRot() + yaw));
             pose.translate(-0.5F, -heightInBlocks / 2F, -0.5F);
             if (housing >= 2) {
-                boolean active = turbine.getBlockState().getValue(TurbineBlock.ACTIVE);
                 float tick = client.level.getGameTime() % 3_600 + partialTick;
-                ConcentratorHousingRenderer.render(pose, buffers, menu.output(), housing, active, menu.tierColor(),
+                ConcentratorHousingRenderer.render(pose, buffers, menu.output(), housing, turbine.rotorAngle(partialTick),
+                    turbine.rotorActivity(partialTick), menu.tierColor(),
                     tick, OverlayTexture.NO_OVERLAY, (face, y) -> LightTexture.FULL_BRIGHT);
                 var front = menu.output().getNormal();
                 drawBlock(pose, buffers, client.level.getBlockState(origin.relative(menu.output())), front.getX(), 0, front.getZ());

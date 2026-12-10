@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " C ",
+    "IRI",
+    " C "
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "I": {
+      "item": "minecraft:gold_ingot"
+    },
+    "R": {
+      "item": "solar_chimney:hydro_runner_t2"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:hydro_runner_t3",
+    "count": 1
+  }
+}

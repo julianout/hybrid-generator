@@ -1,0 +1,6 @@
+{
+  "parent": "solar_chimney:block/heat_recovery",
+  "textures": {
+    "lens": "solar_chimney:block/heat_lens_active"
+  }
+}

@@ -27,7 +27,7 @@ final class TurbineRenderer implements BlockEntityRenderer<TurbineEntity> {
         float time = level.getGameTime() % 3_600 + partialTick;
         renderMirrors(turbine, pose.last(), buffers, time, overlay);
         if (turbine.housingLayers() >= 2) {
-            ConcentratorHousingRenderer.render(turbine, pose, buffers, time, overlay);
+            ConcentratorHousingRenderer.render(turbine, pose, buffers, time, partialTick, overlay);
             return;
         }
         var state = turbine.getBlockState();
@@ -35,7 +35,7 @@ final class TurbineRenderer implements BlockEntityRenderer<TurbineEntity> {
         pose.translate(0.5F, 8.5F / 16F, 0.5F);
         pose.mulPose(Axis.YP.rotationDegrees(180 - state.getValue(TurbineBlock.FACING).toYRot()));
 
-        float angle = state.getValue(TurbineBlock.ACTIVE) ? (level.getGameTime() % 30 + partialTick) * 12 : 0;
+        float angle = turbine.rotorAngle(partialTick);
         VertexConsumer vertices = buffers.getBuffer(RenderType.entityCutoutNoCull(COPPER));
         drawRotor(pose, vertices, 90, angle, overlay, light);
         drawRotor(pose, vertices, -90, -angle, overlay, light);

@@ -1,0 +1,17 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "solar_chimney:item/upgrade_card",
+    "layer1": "solar_chimney:item/upgrade_card_tint"
+  },
+  "overrides": [
+    {
+      "predicate": { "solar_chimney:upgrade_card_icon": 0.5 },
+      "model": "solar_chimney:item/upgrade_card_efficiency"
+    },
+    {
+      "predicate": { "solar_chimney:upgrade_card_icon": 1.0 },
+      "model": "solar_chimney:item/upgrade_card_storage"
+    }
+  ]
+}

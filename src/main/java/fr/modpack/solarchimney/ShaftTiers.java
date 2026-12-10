@@ -37,6 +37,10 @@ final class ShaftTiers {
         return state.getTags().anyMatch(tierTags::contains);
     }
 
+    List<ResourceLocation> guideStages() {
+        return stages.stream().map(stage -> stage.blocks().location()).toList();
+    }
+
     static ShaftTiers load(ResourceManager resources) {
         var definitions = new TreeMap<Integer, Definition>();
         SolarData.loadFiles(resources, "solar_shaft_tiers", Definition.CODEC,

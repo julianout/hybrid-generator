@@ -6,7 +6,7 @@
       "conditions": {
         "items": [
           {
-            "items": "solar_chimney:concentrator_casing"
+            "items": "#solar_chimney:concentrator_casings"
           }
         ]
       }

@@ -17,7 +17,8 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 
-record SolarData(ShaftTiers tiers, Fuels fuels) {
+record SolarData(ShaftTiers tiers, Fuels fuels, Coolants coolants, HydroTiers hydroTiers, SalinityTiers salinityTiers,
+                 HeatRecoveryTiers heatRecoveryTiers) {
     static final Codec<Integer> COLOR = Codec.STRING.comapFlatMap(text ->
         text.matches("#[0-9a-fA-F]{6}") ? DataResult.success(Integer.parseInt(text.substring(1), 16))
             : DataResult.error(() -> "Expected an RGB color in #RRGGBB format"),
@@ -27,7 +28,9 @@ record SolarData(ShaftTiers tiers, Fuels fuels) {
 
     static synchronized SolarData forResources(ResourceManager resources) {
         // The server swaps resource managers only after a successful reload.
-        return PROFILES.computeIfAbsent(resources, manager -> new SolarData(ShaftTiers.load(manager), Fuels.load(manager)));
+        return PROFILES.computeIfAbsent(resources,
+            manager -> new SolarData(ShaftTiers.load(manager), Fuels.load(manager), Coolants.load(manager),
+                HydroTiers.load(manager), SalinityTiers.load(manager), HeatRecoveryTiers.load(manager)));
     }
 
     static <T> Map<ResourceLocation, T> loadFiles(ResourceManager resources, String directory, Codec<T> codec,
@@ -42,7 +45,7 @@ record SolarData(ShaftTiers tiers, Fuels fuels) {
             try (var reader = resource.openAsReader()) {
                 contents.put(id, codec.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow());
             } catch (IOException | RuntimeException error) {
-                LOG.warn("Unable to load solar data {}: {}", path, error.getMessage());
+                LOG.warn("Unable to load generator data {}: {}", path, error.getMessage());
             }
         });
         return contents;

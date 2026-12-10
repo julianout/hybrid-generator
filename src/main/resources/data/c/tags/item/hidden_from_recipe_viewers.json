@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "solar_chimney:brine_dynamo",
+    "solar_chimney:brine_membrane_t2",
+    "solar_chimney:brine_membrane_t3",
+    "solar_chimney:brine_salt",
+    "solar_chimney:evaporation_basin"
+  ]
+}

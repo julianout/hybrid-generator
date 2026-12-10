@@ -1,0 +1,7 @@
+{
+  "parent": "solar_chimney:block/hydro_turbine",
+  "textures": {
+    "status": "solar_chimney:block/indicator_active",
+    "socket": "solar_chimney:block/socket_active"
+  }
+}

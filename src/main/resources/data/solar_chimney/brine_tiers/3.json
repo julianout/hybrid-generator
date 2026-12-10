@@ -1,0 +1,6 @@
+{
+  "membrane": "solar_chimney:brine_membrane_t3",
+  "fe_per_tick": 480,
+  "water_mb_per_tick": 32,
+  "color": "#B69BF4"
+}

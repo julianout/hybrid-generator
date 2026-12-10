@@ -1,6 +1,6 @@
 package fr.modpack.solarchimney;
 
-import java.util.ArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.EnumMap;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -9,10 +9,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -54,6 +52,11 @@ final class MirrorField {
         return Vec3.atBottomCenterOf(mirror).add(0, 0.58, 0);
     }
 
+    static boolean isAimedMirror(BlockState state, Direction side) {
+        return state.is(HELIOSTATS) && (!state.hasProperty(HeliostatBlock.FACING)
+            || state.getValue(HeliostatBlock.FACING) == side.getOpposite());
+    }
+
     static Vec3 receiverFocus(BlockPos turbine, Direction side, boolean housed) {
         double depth = housed ? 1.534 : 0.495;
         return Vec3.atBottomCenterOf(turbine).add(side.getStepX() * depth, 1.50, side.getStepZ() * depth);
@@ -62,42 +65,63 @@ final class MirrorField {
     private static final class FieldScan {
         private final ServerLevel level;
         private final BlockPos turbine;
-        private final BlockPos receiver;
-        private final boolean housed;
+        private final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        private final EnumMap<Direction, Target> targets = new EnumMap<>(Direction.class);
         private final EnumMap<Direction, BlockPos> rays = new EnumMap<>(Direction.class);
+        // Shared by the rays of this scan only. World edits are picked up by the next scan.
+        private final Long2ObjectOpenHashMap<VoxelShape> pathShapes = new Long2ObjectOpenHashMap<>();
         private int mirrors;
         private int lit;
 
         private FieldScan(ServerLevel level, BlockPos turbine, boolean housed) {
             this.level = level;
             this.turbine = turbine;
-            receiver = turbine.above();
-            this.housed = housed;
+            var receiver = turbine.above();
+            for (var side : Direction.Plane.HORIZONTAL) {
+                var focus = receiverFocus(turbine, side, housed);
+                // A housed focus lies just outside the lens. The block in front can obstruct the ray.
+                targets.put(side, new Target(focus, housed ? receiver.relative(side) : receiver));
+            }
         }
 
         private void check(int dx, int dz, Direction side) {
-            var pos = turbine.offset(dx, ELEVATION, dz);
+            var pos = probe.setWithOffset(turbine, dx, ELEVATION, dz);
             if (level.isOutsideBuildHeight(pos)) {
                 return;
             }
             var state = level.getBlockState(pos);
-            if (!state.is(HELIOSTATS) || state.hasProperty(HeliostatBlock.FACING)
-                && state.getValue(HeliostatBlock.FACING) != side.getOpposite()) {
+            if (!isAimedMirror(state, side)) {
                 return;
             }
             mirrors++;
             if (!level.dimensionType().hasSkyLight() || !SolarStructure.isExposed(level, pos.getX(), pos.getY() + 1, pos.getZ())) {
                 return;
             }
-            var hit = level.clip(new ReflectionPath(mirrorFocus(pos), receiverFocus(turbine, side, housed)));
-            if (hit.getType() != HitResult.Type.MISS && !hit.getBlockPos().equals(housed ? receiver.relative(side) : receiver)) {
+            var ray = new Ray(mirrorFocus(pos), targets.get(side));
+            if (BlockGetter.traverseBlocks(ray.source(), ray.target().focus(), ray, this::hitsObstacle, unused -> false)) {
                 return;
             }
             lit++;
             var previous = rays.get(side);
             if (previous == null || crossOffset(pos, side) < crossOffset(previous, side)) {
-                rays.put(side, pos);
+                rays.put(side, pos.immutable());
             }
+        }
+
+        // Reflection ignores fluids and the face of the hit. Stop when we reach the receiver cell.
+        private Boolean hitsObstacle(Ray ray, BlockPos pos) {
+            if (pos.equals(ray.target().cell())) {
+                return false;
+            }
+            long key = pos.asLong();
+            var shape = pathShapes.get(key);
+            if (shape == null) {
+                var state = level.getBlockState(pos);
+                // Adjacent mirrors in the same bank use the same reflected aperture.
+                shape = state.is(HELIOSTATS) ? Shapes.empty() : state.getCollisionShape(level, pos, CollisionContext.empty());
+                pathShapes.put(key, shape);
+            }
+            return !shape.isEmpty() && shape.clip(ray.source(), ray.target().focus(), pos) != null ? Boolean.TRUE : null;
         }
 
         private int crossOffset(BlockPos pos, Direction side) {
@@ -105,17 +129,9 @@ final class MirrorField {
         }
     }
 
-    private static final class ReflectionPath extends ClipContext {
-        private ReflectionPath(Vec3 source, Vec3 target) {
-            super(source, target, Block.COLLIDER, Fluid.NONE, CollisionContext.empty());
-        }
+    private record Target(Vec3 focus, BlockPos cell) {}
 
-        @Override
-        public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
-            // Adjacent mirrors in the same bank use the same reflected aperture.
-            return state.is(HELIOSTATS) ? Shapes.empty() : super.getBlockShape(state, level, pos);
-        }
-    }
+    private record Ray(Vec3 source, Target target) {}
 
     record Sample(int reach, int mirrors, int lit, boolean unloaded, List<BlockPos> rays) {}
 }

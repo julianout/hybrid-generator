@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ICI",
+    "C C",
+    "ICI"
+  ],
+  "key": {
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:hydro_casing",
+    "count": 8
+  }
+}

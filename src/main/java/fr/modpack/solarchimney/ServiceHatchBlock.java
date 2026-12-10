@@ -46,6 +46,7 @@ final class ServiceHatchBlock extends Block {
         super.onPlace(state, level, pos, previous, moved);
         if (level instanceof ServerLevel serverLevel && state != previous) {
             serverLevel.invalidateCapabilities(pos);
+            serverLevel.invalidateCapabilities(pos.above());
         }
     }
 
@@ -53,6 +54,7 @@ final class ServiceHatchBlock extends Block {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moved) {
         if (level instanceof ServerLevel serverLevel && !replacement.is(this)) {
             serverLevel.invalidateCapabilities(pos);
+            serverLevel.invalidateCapabilities(pos.above());
         }
         super.onRemove(state, level, pos, replacement, moved);
     }
@@ -73,6 +75,6 @@ final class ServiceHatchBlock extends Block {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        return TurbineBlock.openMenu(level, player, turbineAt(level, pos, state, null));
+        return TurbineBlock.openMenu(level, player, turbineAt(level, pos, state, null), pos);
     }
 }
