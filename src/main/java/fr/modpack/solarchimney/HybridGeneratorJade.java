@@ -57,19 +57,7 @@ public final class HybridGeneratorJade implements IWailaPlugin {
                 return true;
             }
             // Datapacks can use any block tag for an additional chimney tier.
-            var level = accessor.getLevel();
-            var pos = accessor.getPosition();
-            if (level.hasChunkAt(pos)) {
-                for (var entry : level.getChunkAt(pos).getBlockEntities().entrySet()) {
-                    var origin = entry.getKey();
-                    int height = pos.getY() - origin.getY();
-                    if (entry.getValue() instanceof TurbineEntity && origin.getX() == pos.getX() && origin.getZ() == pos.getZ()
-                        && height > 0 && height <= SolarConfig.settings().maxHeight()) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return GuideSync.isClientShaft(state);
         }
 
         @Override
@@ -90,11 +78,12 @@ public final class HybridGeneratorJade implements IWailaPlugin {
                 if (block instanceof HeatRecoveryBlock) {
                     if (accessor.getBlockEntity() instanceof HeatRecoveryEntity recovery) {
                         var snapshot = new CompoundTag();
-                        snapshot.putInt("Production", recovery.production());
-                        snapshot.putInt("Potential", recovery.potential());
+                        var reading = recovery.reading();
+                        snapshot.putInt("Production", reading.production());
+                        snapshot.putInt("Potential", reading.potential());
                         snapshot.putInt("Tier", recovery.tier());
                         snapshot.putInt("Color", recovery.color());
-                        snapshot.putString("Status", recovery.status().name().toLowerCase(Locale.ROOT));
+                        snapshot.putString("Status", reading.state().name().toLowerCase(Locale.ROOT));
                         data.put(HEAT_DATA, snapshot);
                     }
                     return;

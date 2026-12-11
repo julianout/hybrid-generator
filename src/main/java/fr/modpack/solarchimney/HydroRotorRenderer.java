@@ -81,17 +81,17 @@ final class HydroRotorRenderer implements BlockEntityRenderer<HydroTurbineEntity
         .box(-.34, -.35, -.065, -.28, .35, .02)
         .box(.28, -.35, -.065, .34, .35, .02).build();
 
-    private static final HydroMesh DISTANT_RIM = new HydroMesh.Builder().ring(12, .605, .432, -.284, -.145, 0).build();
+    private static final HydroMesh DISTANT_RIM = new HydroMesh.Builder().ring(12, .605, .432, -.284, -.145, 0).buildDistant(true);
     private static final HydroMesh DISTANT_LEAD_BLADE = distantBlades(0, 1);
     private static final HydroMesh DISTANT_BLADES = distantBlades(1, 5);
-    private static final HydroMesh DISTANT_HUB = new HydroMesh.Builder().ring(8, .145, 0, -.264, -.12, OCTAGON_TURN).build();
-    private static final HydroMesh DISTANT_PINION = new HydroMesh.Builder().ring(8, .175, 0, -.141, -.066, OCTAGON_TURN).build();
-    private static final HydroMesh DISTANT_SHAFT = new HydroMesh.Builder().box(.864, -1.93, -.13, .956, .058, -.042).build();
-    private static final HydroMesh DISTANT_LIGHT = new HydroMesh.Builder().box(-.26, .18, -.03, -.033, .25, .003).build();
-    private static final HydroMesh DISTANT_GENERATOR = new HydroMesh.Builder().ring(8, .267, 0, -.185, .031, OCTAGON_TURN).build();
+    private static final HydroMesh DISTANT_HUB = new HydroMesh.Builder().ring(8, .145, 0, -.264, -.12, OCTAGON_TURN).buildDistant(false);
+    private static final HydroMesh DISTANT_PINION = new HydroMesh.Builder().ring(8, .175, 0, -.141, -.066, OCTAGON_TURN).buildDistant(false);
+    private static final HydroMesh DISTANT_SHAFT = new HydroMesh.Builder().box(.864, -1.93, -.13, .956, .058, -.042).buildDistant(false);
+    private static final HydroMesh DISTANT_LIGHT = new HydroMesh.Builder().box(-.26, .18, -.03, -.033, .25, .003).buildDistant(false);
+    private static final HydroMesh DISTANT_GENERATOR = new HydroMesh.Builder().ring(8, .267, 0, -.185, .031, OCTAGON_TURN).buildDistant(false);
     private static final HydroMesh DISTANT_FLYWHEEL = new HydroMesh.Builder()
-        .ring(8, .168, .083, -.226, -.188, 0).box(-.168, -.025, -.218, .168, .025, -.19).build();
-    private static final HydroMesh DISTANT_GAUGE = new HydroMesh.Builder().ring(8, .207, 0, -.15, .012, 0).build();
+        .ring(8, .168, .083, -.226, -.188, 0).box(-.168, -.025, -.218, .168, .025, -.19).buildDistant(false);
+    private static final HydroMesh DISTANT_GAUGE = new HydroMesh.Builder().ring(8, .207, 0, -.15, .012, 0).buildDistant(false);
 
     @Override
     public void render(HydroTurbineEntity turbine, float tick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
@@ -141,7 +141,7 @@ final class HydroRotorRenderer implements BlockEntityRenderer<HydroTurbineEntity
         }
         pose.popPose();
         HydroWaterRenderer.render(turbine, atlas.apply(HydroWaterRenderer.SPRITE), atlas.apply(HydroWaterRenderer.FOAM_SPRITE), tick, pose.last(),
-            buffers, baseLight, overlay, level.getGameTime());
+            buffers, baseLight, overlay, level.getGameTime(), detailed(horizontalDistanceSqr, cameraHeight - 1.5));
         pose.popPose();
     }
 
@@ -265,7 +265,7 @@ final class HydroRotorRenderer implements BlockEntityRenderer<HydroTurbineEntity
                 rotatedBladePoint(-.062, .10, cos, sin), rotatedBladePoint(.139, .421, cos, sin),
                 rotatedBladePoint(.206, .376, cos, sin), rotatedBladePoint(.065, .10, cos, sin), .080);
         }
-        return builder.build();
+        return builder.buildDistant(false);
     }
 
     private static Vec3 rotatedBladePoint(double x, double y, double cos, double sin) {

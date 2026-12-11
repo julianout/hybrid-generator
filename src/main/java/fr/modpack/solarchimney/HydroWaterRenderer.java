@@ -27,7 +27,7 @@ final class HydroWaterRenderer {
     private HydroWaterRenderer() {}
 
     static void render(HydroTurbineEntity turbine, TextureAtlasSprite texture, TextureAtlasSprite foam, float tick,
-                       PoseStack.Pose pose, MultiBufferSource buffers, int ambientLight, int overlay, long gameTime) {
+                       PoseStack.Pose pose, MultiBufferSource buffers, int ambientLight, int overlay, long gameTime, boolean detailed) {
         float front = turbine.waterFront(tick);
         float tail = turbine.waterTail(tick);
         float outlet = turbine.waterExit(tick);
@@ -38,8 +38,9 @@ final class HydroWaterRenderer {
         float head = HydroTiers.head(turbine.tier());
 
         for (float depth = tail; depth < front - .001F;) {
-            float start = fraction(depth - scroll);
-            float length = Math.min(front - depth, 1 - start);
+            // The animated atlas sprite still flows on a single distant quad per face.
+            float start = detailed ? fraction(depth - scroll) : 0;
+            float length = detailed ? Math.min(front - depth, 1 - start) : front - depth;
             if (length < .001F) {
                 depth += .001F;
                 continue;
@@ -47,7 +48,7 @@ final class HydroWaterRenderer {
             float top = head - depth;
             float bottom = top - length;
             float v0 = texture.getV(start);
-            float v1 = texture.getV(start + length);
+            float v1 = texture.getV(detailed ? start + length : 1);
             wall(out, pose, -HALF_WIDTH, -SIDE, HALF_WIDTH, -SIDE, bottom, top, CURTAIN,
                 0, -1, texture, v0, v1, light, overlay);
             wall(out, pose, HALF_WIDTH, SIDE, -HALF_WIDTH, SIDE, bottom, top, CURTAIN,
@@ -59,7 +60,7 @@ final class HydroWaterRenderer {
             depth += length;
         }
 
-        for (int streak = 0; streak < 3; streak++) {
+        for (int streak = 0; detailed && streak < 3; streak++) {
             float x = -.19F + streak * .18F;
             float phase = fraction(scroll * 1.35F + streak * .37F);
             for (float depth = tail + fraction(phase - tail); depth < front - .03F; depth++) {
@@ -71,18 +72,20 @@ final class HydroWaterRenderer {
         }
 
         if (outlet > .001F) {
-            renderDischarge(out, pose, texture, foam, turbine.discharge(), outlet, scroll, light, overlay);
+            renderDischarge(out, pose, texture, foam, turbine.discharge(), outlet, scroll, light, overlay, detailed);
         }
     }
 
     private static void renderDischarge(VertexConsumer out, PoseStack.Pose pose, TextureAtlasSprite texture,
                                         TextureAtlasSprite foam, HydroStructure.Discharge discharge, float outlet,
-                                        float scroll, int light, int overlay) {
+                                        float scroll, int light, int overlay, boolean detailed) {
         float distance = (discharge == HydroStructure.Discharge.CONFINED ? CHANNEL : LIP + SPILL) * outlet;
         var near = profile(0, discharge, scroll);
         for (float travel = 0; travel < distance - .001F;) {
-            float start = fraction(travel - scroll * 1.8F);
-            float length = Math.min(Math.min(.23F, distance - travel), 1 - start);
+            float start = detailed ? fraction(travel - scroll * 1.8F) : 0;
+            // Keep the lip and two segments for the falling jet at a distance.
+            float step = travel < LIP ? LIP - travel : SPILL * .5F;
+            float length = Math.min(distance - travel, detailed ? Math.min(.23F, 1 - start) : step);
             if (length < .001F) {
                 travel += .001F;
                 continue;
@@ -90,7 +93,7 @@ final class HydroWaterRenderer {
             travel += length;
             var far = profile(travel, discharge, scroll);
             float v0 = texture.getV(start);
-            float v1 = texture.getV(start + length);
+            float v1 = texture.getV(detailed ? start + length : 1);
             for (int side = -1; side <= 1; side += 2) {
                 float seam = texture.getU(.5F);
                 float rim = texture.getU(.5F + .40F * side);
@@ -108,6 +111,7 @@ final class HydroWaterRenderer {
         wall(out, pose, -near.width() * .7F, near.z(), near.width() * .7F, near.z(), near.bottom(), near.edge(),
             EDGE, 0, -1, texture, texture.getV(.15F), texture.getV(.85F), light, overlay);
 
+        if (!detailed) return;
         for (int lane = -1; lane <= 1; lane++) {
             float start = fraction(scroll * 1.6F + lane * .31F);
             for (float travel = start; travel < distance - .04F; travel += .87F) {

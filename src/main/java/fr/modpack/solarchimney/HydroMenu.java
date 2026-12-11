@@ -101,7 +101,12 @@ final class HydroMenu extends GeneratorMenu {
             data.set(offset + 3, player.getAbilities().instabuild ? 0
                 : Math.max(0, entry.getValue() - HydroStructure.count(player, entry.getKey())));
         }
-        while (index < MAX_MATERIALS) data.set(MATERIALS + index++ * 4 + 2, 0);
+        while (index < MAX_MATERIALS) {
+            int offset = MATERIALS + index++ * 4;
+            writeInt(offset, 0);
+            data.set(offset + 2, 0);
+            data.set(offset + 3, 0);
+        }
     }
 
     @Override

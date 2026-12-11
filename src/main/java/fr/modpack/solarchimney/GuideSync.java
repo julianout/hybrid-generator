@@ -1,6 +1,10 @@
 package fr.modpack.solarchimney;
 
 import java.util.List;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -23,6 +27,7 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
         ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list(SolarConfig.SHAFT_LIMIT)), GuideSync::stages, GuideSync::new);
 
     @Nullable private static volatile GuideSync fromServer;
+    private static volatile List<TagKey<Block>> clientShafts = List.of();
     private static volatile List<FuelProfile> clientFuels = List.of();
 
     @Override
@@ -35,7 +40,18 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
         return fromServer;
     }
 
+    private static void receiveGuide(GuideSync guide) {
+        clientShafts = guide.stages().stream().map(id -> TagKey.create(Registries.BLOCK, id)).toList();
+        fromServer = guide;
+    }
+
+    static boolean isClientShaft(BlockState state) {
+        for (var tag : clientShafts) if (state.is(tag)) return true;
+        return false;
+    }
+
     static void clearClient() {
+        clientShafts = List.of();
         fromServer = null;
         clientFuels = List.of();
     }
@@ -46,7 +62,7 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
 
     static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").optional()
-            .playToClient(TYPE, CODEC, (payload, context) -> fromServer = payload)
+            .playToClient(TYPE, CODEC, (payload, context) -> receiveGuide(payload))
             .playToClient(FuelProfiles.TYPE, FuelProfiles.CODEC, (payload, context) -> clientFuels = payload.entries());
     }
 

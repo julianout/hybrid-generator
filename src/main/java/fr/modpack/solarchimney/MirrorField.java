@@ -1,6 +1,7 @@
 package fr.modpack.solarchimney;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.EnumMap;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -10,11 +11,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 
 final class MirrorField {
     static final int ELEVATION = 3;
@@ -24,8 +27,11 @@ final class MirrorField {
 
     private MirrorField() {}
 
-    static Sample scan(ServerLevel level, BlockPos turbine, int extent, boolean housed) {
-        var sample = new FieldScan(level, turbine, housed);
+    static Sample scan(ServerLevel level, BlockPos turbine, int extent, boolean housed, @Nullable Sample previous) {
+        var clear = previous == null ? null : previous.clearPaths();
+        if (clear != null && (clear.housed() != housed || !SolarStructure.isLoaded(level, turbine, clear.reach())
+            || !clear.stillClear(level))) clear = null;
+        var sample = new FieldScan(level, turbine, housed, clear);
         boolean unloaded = false;
         int reach = 0;
         for (int ring = MIN_REACH; ring < MIN_REACH + extent; ring++) {
@@ -33,7 +39,7 @@ final class MirrorField {
                 unloaded = true;
                 break;
             }
-            int previous = sample.mirrors;
+            int beforeRing = sample.mirrors;
             // The four diagonals are kept open as access paths.
             for (int across = 1 - ring; across < ring; across++) {
                 sample.check(-ring, across, Direction.WEST);
@@ -41,11 +47,11 @@ final class MirrorField {
                 sample.check(across, -ring, Direction.NORTH);
                 sample.check(across, ring, Direction.SOUTH);
             }
-            if (sample.mirrors > previous) {
+            if (sample.mirrors > beforeRing) {
                 reach = ring;
             }
         }
-        return new Sample(reach, sample.mirrors, sample.lit, unloaded, List.copyOf(sample.rays.values()));
+        return new Sample(reach, sample.mirrors, sample.lit, unloaded, List.copyOf(sample.rays.values()), sample.paths(housed, reach));
     }
 
     static Vec3 mirrorFocus(BlockPos mirror) {
@@ -62,7 +68,33 @@ final class MirrorField {
         return Vec3.atBottomCenterOf(turbine).add(side.getStepX() * depth, 1.50, side.getStepZ() * depth);
     }
 
+    // Only reuse paths through air and mirrors. Recheck their union once per scan.
+    // Other blocks may have dynamic collision shapes, so trace those fields normally.
+    private record ClearPaths(boolean housed, int reach, LongOpenHashSet mirrors, long[] cells) {
+        boolean stillClear(ServerLevel level) {
+            var pos = new BlockPos.MutableBlockPos();
+            for (long cell : cells) {
+                var state = level.getBlockState(pos.set(cell));
+                if (!state.is(Blocks.AIR) && !state.is(HELIOSTATS)) return false;
+            }
+            return true;
+        }
+    }
+
     private static final class FieldScan {
+        @Nullable private final ClearPaths previous;
+        private final LongOpenHashSet clearMirrors = new LongOpenHashSet();
+        private boolean cacheable = true;
+
+        @Nullable private ClearPaths paths(boolean housed, int reach) {
+            if (!cacheable || lit == 0) return null;
+            if (previous != null) {
+                // A new lit mirror needs a fresh union on the following scan.
+                return pathShapes.isEmpty() ? previous : null;
+            }
+            return new ClearPaths(housed, reach, clearMirrors, pathShapes.keySet().toLongArray());
+        }
+
         private final ServerLevel level;
         private final BlockPos turbine;
         private final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
@@ -73,7 +105,8 @@ final class MirrorField {
         private int mirrors;
         private int lit;
 
-        private FieldScan(ServerLevel level, BlockPos turbine, boolean housed) {
+        private FieldScan(ServerLevel level, BlockPos turbine, boolean housed, @Nullable ClearPaths previous) {
+            this.previous = previous;
             this.level = level;
             this.turbine = turbine;
             var receiver = turbine.above();
@@ -97,13 +130,16 @@ final class MirrorField {
             if (!level.dimensionType().hasSkyLight() || !SolarStructure.isExposed(level, pos.getX(), pos.getY() + 1, pos.getZ())) {
                 return;
             }
-            var ray = new Ray(mirrorFocus(pos), targets.get(side));
-            if (BlockGetter.traverseBlocks(ray.source(), ray.target().focus(), ray, this::hitsObstacle, unused -> false)) {
-                return;
+            if (previous == null || !previous.mirrors().contains(pos.asLong())) {
+                var ray = new Ray(mirrorFocus(pos), targets.get(side));
+                if (BlockGetter.traverseBlocks(ray.source(), ray.target().focus(), ray, this::hitsObstacle, unused -> false)) {
+                    return;
+                }
+                clearMirrors.add(pos.asLong());
             }
             lit++;
-            var previous = rays.get(side);
-            if (previous == null || crossOffset(pos, side) < crossOffset(previous, side)) {
+            var selected = rays.get(side);
+            if (selected == null || crossOffset(pos, side) < crossOffset(selected, side)) {
                 rays.put(side, pos.immutable());
             }
         }
@@ -118,7 +154,12 @@ final class MirrorField {
             if (shape == null) {
                 var state = level.getBlockState(pos);
                 // Adjacent mirrors in the same bank use the same reflected aperture.
-                shape = state.is(HELIOSTATS) ? Shapes.empty() : state.getCollisionShape(level, pos, CollisionContext.empty());
+                if (state.is(HELIOSTATS)) {
+                    shape = Shapes.empty();
+                } else {
+                    shape = state.getCollisionShape(level, pos, CollisionContext.empty());
+                    if (!state.is(Blocks.AIR) || !shape.isEmpty()) cacheable = false;
+                }
                 pathShapes.put(key, shape);
             }
             return !shape.isEmpty() && shape.clip(ray.source(), ray.target().focus(), pos) != null ? Boolean.TRUE : null;
@@ -133,5 +174,5 @@ final class MirrorField {
 
     private record Ray(Vec3 source, Target target) {}
 
-    record Sample(int reach, int mirrors, int lit, boolean unloaded, List<BlockPos> rays) {}
+    record Sample(int reach, int mirrors, int lit, boolean unloaded, List<BlockPos> rays, @Nullable ClearPaths clearPaths) {}
 }

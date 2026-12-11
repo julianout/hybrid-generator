@@ -155,11 +155,11 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
         }
     }
 
-    private Slot machineSlot(ItemStackHandler handler, int handlerIndex, int x, int y, int index) {
+    private Slot machineSlot(ItemStackHandler handler, int handlerIndex, int x, int y, int menuIndex) {
         Slot slot = new SlotItemHandler(handler, handlerIndex, x, y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
-                return index != FUEL_RETURN_SLOT && super.mayPlace(stack);
+                return menuIndex != FUEL_RETURN_SLOT && super.mayPlace(stack);
             }
 
             @Override
@@ -172,7 +172,7 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
                 handler.setStackInSlot(handlerIndex, handler.getStackInSlot(handlerIndex));
             }
         };
-        slot.index = index;
+        slot.index = menuIndex;
         return slot;
     }
 

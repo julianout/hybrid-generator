@@ -166,6 +166,77 @@ public final class SolarChimneyGameTests {
         });
     }
 
+    @GameTest(template = "test_space", batch = "solar_menu_ports")
+    public static void solarManualSlotsAndCachedPorts(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(TURBINE);
+        test.setBlock(TURBINE, ModContent.TURBINE.get());
+        test.setBlock(TURBINE.north(), ModContent.SERVICE_HATCH.get());
+        var menu = new TurbineMenu(1, FakePlayerFactory.getMinecraft(level).getInventory(), turbine(test));
+        test.assertTrue(!menu.getSlot(TurbineMenu.FUEL_RETURN_SLOT).mayPlace(new ItemStack(Items.STONE)),
+            "Return slot must reject manual insertions");
+        var card = new ItemStack(ModContent.UPGRADE_CARD.get());
+        if (menu.activeUpgradeSlots() > 1 && menu.getSlot(TurbineMenu.UPGRADE_SLOT).mayPlace(card)) {
+            test.assertTrue(menu.getSlot(TurbineMenu.UPGRADE_SLOT + 1).mayPlace(card), "Second enabled slot accepts manual cards");
+        }
+        var fuel = BlockCapabilityCache.create(Capabilities.ItemHandler.BLOCK, level, pos.north().above(), Direction.NORTH);
+        var fluid = BlockCapabilityCache.create(Capabilities.FluidHandler.BLOCK, level, pos.east(), Direction.EAST);
+        for (int i = 0; i < 2; i++) {
+            test.assertTrue(fuel.getCapability() == null && fluid.getCapability() == null, "Removed casings must disconnect");
+            test.setBlock(TURBINE.north().above(), ModContent.CONCENTRATOR_CASING.get());
+            test.setBlock(TURBINE.east(), ModContent.CONCENTRATOR_CASING.get());
+            test.assertTrue(fuel.getCapability() != null && fluid.getCapability() != null, "New casings must connect");
+            test.setBlock(TURBINE.north().above(), Blocks.AIR);
+            test.setBlock(TURBINE.east(), Blocks.AIR);
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "test_space", batch = "solar_creative", skyAccess = true)
+    public static void creativeCanopyPreservesUpgradesAndInventory(GameTestHelper test) {
+        var level = test.getLevel();
+        test.setBlock(TURBINE, ModContent.TURBINE.get());
+        test.setBlock(TURBINE.above(), ModContent.SHAFT_T2.get());
+        var player = FakePlayerFactory.getMinecraft(level);
+        var inv = player.getInventory();
+        boolean wasCreative = player.getAbilities().instabuild;
+        try {
+            inv.clearContent();
+            inv.setItem(0, new ItemStack(ModContent.SHAFT.get(), 1));
+            player.getAbilities().instabuild = true;
+            var solar = turbine(test);
+            var result = StarterAssembly.assemble(level, player, solar, StarterAssembly.Design.CANOPY);
+            test.assertTrue(result == StarterAssembly.Result.COMPLETE && solar.getStatus().tier().number() == 2
+                && solar.getStatus().collectors() == 8, "An upgraded starter must keep its T2 shaft");
+            test.assertTrue(inv.getItem(0).getCount() == 1, "Creative assembly must not consume materials");
+        } finally {
+            player.getAbilities().instabuild = wasCreative;
+            inv.clearContent();
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "test_space", batch = "hydro_menu_materials")
+    public static void hydroMenuClearsUnusedRequirements(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(TURBINE);
+        test.setBlock(TURBINE, ModContent.HYDRO_TURBINE.get());
+        var player = FakePlayerFactory.getMinecraft(level);
+        player.getInventory().clearContent();
+        var turbine = (HydroTurbineEntity) level.getBlockEntity(pos);
+        var menu = new HydroMenu(1, player.getInventory(), turbine, pos);
+        test.assertTrue(menu.missing(2) > 0, "A new turbine requires three materials");
+        for (var cell : HydroStructure.parts(pos, turbine.facing(), HydroStructure.tiers(level).get(1))) {
+            if (cell.block() != ModContent.HYDRO_CASING.get()) level.setBlockAndUpdate(cell.pos(), cell.block().defaultBlockState());
+        }
+        test.runAfterDelay(6, () -> {
+            menu.broadcastChanges();
+            test.assertTrue(menu.missing(0) > 0 && menu.missing(1) == 0 && menu.missing(2) == 0,
+                "Manually placed materials must no longer disable assembly");
+            test.succeed();
+        });
+    }
+
     @GameTest(template = "test_space", batch = "fuel_return_ports", skyAccess = true)
     public static void solarFuelEntersAboveTheHatchAndReturnsContainersBelow(GameTestHelper test) {
         var level = test.getLevel();
@@ -1509,10 +1580,17 @@ public final class SolarChimneyGameTests {
             var mirror = origin.above(MirrorField.ELEVATION).relative(side, 4);
             test.setBlock(obstacle, Blocks.STONE);
             var blocked = SolarStructure.scan(level, origin, settings);
+            var producer = turbine(test);
+            producer.invalidateStructure();
+            test.assertTrue(producer.getStatus().sunlitCollectors() == 3, "Cached paths must detect new obstructions");
             test.assertTrue(blocked.assembly().formed() && blocked.collectors() == 4 && blocked.sunlitCollectors() == 3
                 && !blocked.mirrorField().rays().contains(mirror), "The block outside the " + side + " lens must stop its ray");
             test.setBlock(obstacle, Blocks.AIR);
             var clear = SolarStructure.scan(level, origin, settings);
+            producer.invalidateStructure();
+            test.assertTrue(producer.getStatus().sunlitCollectors() == 4, "Cached paths must recover");
+            producer.invalidateStructure();
+            test.assertTrue(producer.getStatus().sunlitCollectors() == 4, "Reusing clear paths must preserve production");
             test.assertTrue(clear.sunlitCollectors() == 4 && clear.mirrorField().rays().contains(mirror),
                 "Removing the block outside the " + side + " lens must restore its ray");
         }
