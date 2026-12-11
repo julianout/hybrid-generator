@@ -182,7 +182,7 @@ final class SolarStructure {
     enum Reason {
         SHAFT_TOO_SHORT, OUTLET_BLOCKED, CANOPY_TOO_SMALL, CHUNKS_UNLOADED, REDSTONE_DISABLED, NO_SUNLIGHT, GENERATING,
         SHAFT_TOO_TALL, OUTPUT_DISABLED, TIER_OUT_OF_ORDER, FUEL_GENERATING, FUEL_TIER_TOO_LOW, MIRRORS_MISSING,
-        RECEIVER_REQUIRED, CASING_INCOMPLETE
+        RECEIVER_REQUIRED, CASING_INCOMPLETE, FUEL_OUTPUT_FULL
     }
 
     private record Canopy(int radius, int sunlit, boolean unloaded) {
@@ -210,7 +210,12 @@ final class SolarStructure {
         }
 
         Status withDelivered(int delivered) {
-            return new Status(reason, height, radius, collectors, sunlitCollectors, tier, usesMirrors, assembly, potentialFePerTick, delivered);
+            return withRates(potentialFePerTick, delivered);
+        }
+
+        Status withRates(int potential, int delivered) {
+            return potential == potentialFePerTick && delivered == deliveredFePerTick ? this
+                : new Status(reason, height, radius, collectors, sunlitCollectors, tier, usesMirrors, assembly, potential, delivered);
         }
     }
 }

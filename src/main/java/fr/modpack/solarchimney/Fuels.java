@@ -22,7 +22,7 @@ record Fuels(List<Fuels.Entry> entries) {
             .filter(entry -> entry.getValue().enabled())
             .sorted(Map.Entry.<ResourceLocation, Definition>comparingByValue(Comparator.comparingInt(Definition::priority))
                 .reversed().thenComparing(Map.Entry.comparingByKey()))
-            .map(entry -> entry.getValue().toEntry())
+            .map(entry -> entry.getValue().toEntry(entry.getKey()))
             .toList());
     }
 
@@ -50,7 +50,7 @@ record Fuels(List<Fuels.Entry> entries) {
         }
     }
 
-    private record Entry(TagKey<Item> items, Heat heat) {}
+    record Entry(ResourceLocation id, TagKey<Item> items, Heat heat) {}
 
     private record Definition(ResourceLocation itemTag, Heat heat, int priority, boolean enabled) {
         static final Codec<Definition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -60,8 +60,8 @@ record Fuels(List<Fuels.Entry> entries) {
             Codec.BOOL.optionalFieldOf("enabled", true).forGetter(Definition::enabled)
         ).apply(instance, Definition::new));
 
-        Entry toEntry() {
-            return new Entry(TagKey.create(Registries.ITEM, itemTag), heat);
+        Entry toEntry(ResourceLocation id) {
+            return new Entry(id, TagKey.create(Registries.ITEM, itemTag), heat);
         }
     }
 }

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "solar_chimney:block/brine_dynamo"
+    },
+    "facing=east": {
+      "model": "solar_chimney:block/brine_dynamo",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "solar_chimney:block/brine_dynamo",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "solar_chimney:block/brine_dynamo",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_redstone": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          { "items": "#solar_chimney:recipe_ingredients/redstone" }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "solar_chimney:upgrade_card"
+      }
+    }
+  },
+  "requirements": [
+    [ "has_redstone", "has_the_recipe" ]
+  ],
+  "rewards": {
+    "recipes": [ "solar_chimney:upgrade_card" ]
+  }
+}

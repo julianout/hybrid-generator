@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " G ",
+    "GCG",
+    " G "
+  ],
+  "key": {
+    "G": {
+      "tag": "solar_chimney:recipe_ingredients/hydro_glass"
+    },
+    "C": {
+      "item": "solar_chimney:hydro_casing"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:hydro_window",
+    "count": 4
+  }
+}

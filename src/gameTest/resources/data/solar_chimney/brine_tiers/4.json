@@ -1,0 +1,6 @@
+{
+  "membrane": "minecraft:echo_shard",
+  "fe_per_tick": 90000,
+  "water_mb_per_tick": 40,
+  "color": "#EE813F"
+}

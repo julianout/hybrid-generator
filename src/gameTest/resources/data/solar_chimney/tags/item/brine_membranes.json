@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "solar_chimney:brine_membrane_t2",
+    "solar_chimney:brine_membrane_t3",
+    "minecraft:echo_shard"
+  ]
+}

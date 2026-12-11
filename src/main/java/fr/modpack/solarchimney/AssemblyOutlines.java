@@ -32,8 +32,13 @@ final class AssemblyOutlines {
             current = null;
             return false;
         }
-        var plan = StarterAssembly.plan(origin, menu.output(), Math.max(1, menu.height()),
-            menu.minimumMirrors(), menu.assemblyReach());
+        if (menu.assemblyResult() == StarterAssembly.Result.COMPLETE) {
+            return false;
+        }
+        int mirrorsToPlan = StarterAssembly.plannedMirrorCount(menu.usesMirrors(), menu.collectors(), menu.minimumMirrors());
+        var plan = menu.design() == StarterAssembly.Design.CANOPY
+            ? StarterAssembly.canopy(origin, menu.assemblyHeight(), menu.minimumMirrors() / 4)
+            : StarterAssembly.plan(origin, menu.output(), Math.max(1, menu.height()), mirrorsToPlan, menu.assemblyReach());
         current = new Projection(client.level, origin, plan);
         return true;
     }
@@ -53,7 +58,8 @@ final class AssemblyOutlines {
         if (client.level == null || client.player == null || projection.level != client.level
             || projection.origin.distToCenterSqr(client.player.position()) > 48 * 48
             || !client.level.hasChunkAt(projection.origin)
-            || !client.level.getBlockState(projection.origin).is(ModContent.TURBINE.get())) {
+            || !(client.level.getBlockEntity(projection.origin) instanceof TurbineEntity turbine)
+            || turbine.assemblyComplete()) {
             current = null;
             return;
         }

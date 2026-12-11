@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
 final class TurbineBlock extends BaseEntityBlock {
@@ -75,9 +77,18 @@ final class TurbineBlock extends BaseEntityBlock {
     }
 
     @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (placer instanceof ServerPlayer player && level.getBlockEntity(pos) instanceof TurbineEntity turbine) {
+            turbine.setOwner(player.getUUID());
+        }
+    }
+
+    @Override
     @Nullable
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return level.isClientSide ? null : createTickerHelper(type, ModContent.TURBINE_ENTITY.get(), TurbineEntity::serverTick);
+        return createTickerHelper(type, ModContent.TURBINE_ENTITY.get(),
+            level.isClientSide ? TurbineEntity::clientTick : TurbineEntity::serverTick);
     }
 
     @Override
@@ -91,28 +102,40 @@ final class TurbineBlock extends BaseEntityBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
         if (!state.is(replacement.getBlock()) && level instanceof ServerLevel serverLevel
             && level.getBlockEntity(pos) instanceof TurbineEntity turbine) {
-            serverLevel.invalidateCapabilities(pos.relative(state.getValue(FACING)));
-            ItemStack contents = turbine.fuelSlot().getStackInSlot(0);
-            if (!contents.isEmpty()) {
-                turbine.fuelSlot().setStackInSlot(0, ItemStack.EMPTY);
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), contents);
-            }
+            invalidateCoolingInlets(serverLevel, pos);
+            dropSlotContents(level, pos, turbine.fuelSlot());
+            dropSlotContents(level, pos, turbine.fuelReturns());
+            turbine.upgradeSlot().drop(level, pos);
         }
         super.onRemove(state, level, pos, replacement, moving);
     }
 
-    @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        return openMenu(level, player, level.getBlockEntity(pos) instanceof TurbineEntity turbine ? turbine : null);
+    private static void dropSlotContents(Level level, BlockPos pos, ItemStackHandler slot) {
+        for (int index = 0; index < slot.getSlots(); index++) {
+            ItemStack contents = slot.getStackInSlot(index);
+            if (!contents.isEmpty()) {
+                slot.setStackInSlot(index, ItemStack.EMPTY);
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), contents);
+            }
+        }
     }
 
-    static InteractionResult openMenu(Level level, Player player, @Nullable TurbineEntity turbine) {
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        return openMenu(level, player, level.getBlockEntity(pos) instanceof TurbineEntity turbine ? turbine : null, pos);
+    }
+
+    static InteractionResult openMenu(Level level, Player player, @Nullable TurbineEntity turbine, BlockPos accessedPos) {
         if (turbine == null) {
             return InteractionResult.PASS;
         }
         if (player instanceof ServerPlayer serverPlayer && !serverPlayer.isSpectator()) {
+            if (!TurbineAccess.canOperate(turbine, player)) {
+                TurbineAccess.showAccessDenied(player);
+                return InteractionResult.CONSUME;
+            }
             serverPlayer.openMenu(new SimpleMenuProvider(
-                (id, inventory, viewer) -> new TurbineMenu(id, inventory, turbine),
+                (id, inventory, viewer) -> new TurbineMenu(id, inventory, turbine, accessedPos),
                 Component.translatable("menu.solar_chimney.turbine")));
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
@@ -126,14 +149,23 @@ final class TurbineBlock extends BaseEntityBlock {
         }
         Direction face = state.getValue(FACING);
         if (!previous.is(this)) {
-            serverLevel.invalidateCapabilities(pos.relative(face));
+            invalidateCoolingInlets(serverLevel, pos);
         } else {
             Direction oldFace = previous.getValue(FACING);
             if (oldFace != face) {
                 serverLevel.invalidateCapabilities(pos);
                 serverLevel.invalidateCapabilities(pos.relative(oldFace));
                 serverLevel.invalidateCapabilities(pos.relative(face));
+                serverLevel.invalidateCapabilities(pos.relative(oldFace).above());
+                serverLevel.invalidateCapabilities(pos.relative(face).above());
             }
+        }
+    }
+
+    private static void invalidateCoolingInlets(ServerLevel level, BlockPos pos) {
+        for (var side : Direction.Plane.HORIZONTAL) {
+            level.invalidateCapabilities(pos.relative(side));
+            level.invalidateCapabilities(pos.relative(side).above());
         }
     }
 }

@@ -1,7 +1,9 @@
 package fr.modpack.solarchimney;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,91 +14,166 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.Nullable;
 
-final class TurbineMenu extends AbstractContainerMenu {
+final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrades.Menu {
     static final int ASSEMBLE_BUTTON = 0;
+    static final int PURGE_COOLANT_BUTTON = 1;
+    static final int SWITCH_DESIGN_BUTTON = 2;
+    static final int PREPARE_EXTENSION_BUTTON = 3;
+    static final int FUEL_SLOT = 0;
+    static final int FUEL_RETURN_SLOT = 1;
+    static final int UPGRADE_SLOT = 2;
+    static final int INVENTORY_START = UPGRADE_SLOT + UpgradeCards.SLOT_COUNT;
     private static final int REASON = 0;
     private static final int SHAFT = 1;
-    private static final int RADIUS = 2;
-    private static final int COLLECTORS = 3;
-    private static final int SUNLIT = 4;
-    private static final int CAPACITY_LOW = 5;
-    private static final int CAPACITY_HIGH = 6;
-    private static final int DELIVERED_LOW = 7;
-    private static final int DELIVERED_HIGH = 8;
-    private static final int DIRECTION = 9;
-    private static final int TIER = 10;
-    private static final int BONUS_LOW = 11;
-    private static final int BONUS_HIGH = 12;
-    private static final int COLOR_LOW = 13;
-    private static final int COLOR_HIGH = 14;
-    private static final int FUEL_PROGRESS = 15;
-    private static final int FUEL_TIER = 16;
-    private static final int FUEL_RATE_LOW = 17;
-    private static final int FUEL_RATE_HIGH = 18;
-    private static final int USES_MIRRORS = 19;
-    private static final int HOUSING_LAYERS = 20;
-    private static final int HOUSING_MISSING = 21;
-    private static final int POSITION = 22;
-    private static final int MINIMUM_MIRRORS = 26;
-    private static final int ASSEMBLY_RESULT = 27;
-    private static final int ASSEMBLY_REACH = 28;
-    private static final int ASSEMBLY_MISSING = 29;
+    private static final int COLLECTORS = 2;
+    private static final int PRODUCTION_LOW = 3;
+    private static final int PRODUCTION_HIGH = 4;
+    private static final int DIRECTION = 5;
+    private static final int TIER = 6;
+    private static final int COLOR_LOW = 7;
+    private static final int COLOR_HIGH = 8;
+    private static final int FUEL_PROGRESS = 9;
+    private static final int FUEL_TIER = 10;
+    private static final int FUEL_RATE_LOW = 11;
+    private static final int FUEL_RATE_HIGH = 12;
+    private static final int USES_MIRRORS = 13;
+    private static final int HOUSING_LAYERS = 14;
+    private static final int HOUSING_MISSING = 15;
+    private static final int POSITION = 16;
+    private static final int MINIMUM_MIRRORS = 20;
+    private static final int ASSEMBLY_RESULT = 21;
+    private static final int ASSEMBLY_REACH = 22;
+    private static final int UPGRADE_LIMIT = 23;
+    private static final int UPGRADE_SLOTS = UPGRADE_LIMIT + 1;
+    private static final int UPGRADE_POWER_LOW = UPGRADE_SLOTS + 1;
+    private static final int UPGRADE_POWER_HIGH = UPGRADE_POWER_LOW + 1;
+    private static final int UPGRADE_FUEL = UPGRADE_POWER_HIGH + 1;
+    private static final int UPGRADE_STORAGE_LOW = UPGRADE_FUEL + 1;
+    private static final int UPGRADE_STORAGE_HIGH = UPGRADE_STORAGE_LOW + 1;
+    private static final int BUFFER_LOW = UPGRADE_STORAGE_HIGH + 1;
+    private static final int BUFFER_HIGH = BUFFER_LOW + 1;
+    private static final int COOLING_ENABLED = BUFFER_HIGH + 1;
+    private static final int COOLANT_AMOUNT = COOLING_ENABLED + 1;
+    private static final int COOLANT_HEAT = COOLANT_AMOUNT + 1;
+    private static final int COOLANT_OUTPUT_PERCENT = COOLANT_HEAT + 1;
+    private static final int COOLANT_ID_LOW = COOLANT_OUTPUT_PERCENT + 1;
+    private static final int COOLANT_ID_HIGH = COOLANT_ID_LOW + 1;
+    private static final int COOLANT_COLOR_LOW = COOLANT_ID_HIGH + 1;
+    private static final int COOLANT_COLOR_HIGH = COOLANT_COLOR_LOW + 1;
+    private static final int COOLANT_INCOMPATIBLE = COOLANT_COLOR_HIGH + 1;
+    private static final int ASSEMBLY_DESIGN = COOLANT_INCOMPATIBLE + 1;
+    private static final int ASSEMBLY_HEIGHT = ASSEMBLY_DESIGN + 1;
+    private static final int ASSEMBLY_POWER = ASSEMBLY_HEIGHT + 1;
+    private static final int DELIVERED = ASSEMBLY_POWER + 2;
+    private static final int EXTENSION = DELIVERED + 2;
+    private static final int EXTENSION_COST = EXTENSION + 1;
+    private static final int EXTENSION_MISSING = EXTENSION_COST + 1;
+    private static final int ASSEMBLY_MISSING = EXTENSION_MISSING + 1;
     private static final StarterAssembly.Part[] STARTER_PARTS = StarterAssembly.Part.values();
-    private static final int DATA_COUNT = ASSEMBLY_MISSING + STARTER_PARTS.length;
+    private static final int ASSEMBLY_REQUIRED = ASSEMBLY_MISSING + STARTER_PARTS.length;
+    private static final int DATA_COUNT = ASSEMBLY_REQUIRED + STARTER_PARTS.length;
 
     private final ContainerData data;
     private final ContainerLevelAccess access;
     private final Inventory inventory;
     private final ItemStackHandler fuel;
+    private final ItemStackHandler returns;
+    private final GeneratorUpgrades upgrades;
     @Nullable private final TurbineEntity serverTurbine;
     @Nullable private StarterAssembly.Report assembly;
+    @Nullable private StarterAssembly.Report extension;
     @Nullable private StarterAssembly.Result assemblyFeedback;
+    @Nullable private ProductionSnapshot broadcastSnapshot;
     private long checkedAssemblyAt = Long.MIN_VALUE;
+    private long checkedExtensionAt = Long.MIN_VALUE;
+    private StarterAssembly.Design selectedDesign;
 
     TurbineMenu(int id, Inventory inventory) {
         this(id, inventory, null, ContainerLevelAccess.NULL, new ItemStackHandler(1));
     }
 
     TurbineMenu(int id, Inventory inventory, TurbineEntity entity) {
-        this(id, inventory, entity,
-            ContainerLevelAccess.create(java.util.Objects.requireNonNull(entity.getLevel()), entity.getBlockPos()), entity.fuelSlot());
+        this(id, inventory, entity, entity.getBlockPos());
     }
 
-    private TurbineMenu(int id, Inventory inventory, @Nullable TurbineEntity entity, ContainerLevelAccess access, ItemStackHandler fuel) {
+    TurbineMenu(int id, Inventory inventory, TurbineEntity entity, BlockPos accessedPos) {
+        this(id, inventory, entity,
+            ContainerLevelAccess.create(java.util.Objects.requireNonNull(entity.getLevel()), accessedPos.immutable()),
+            entity.fuelSlot());
+    }
+
+    private TurbineMenu(int id, Inventory inventory, @Nullable TurbineEntity entity, ContainerLevelAccess access,
+                        ItemStackHandler fuel) {
         super(ModContent.TURBINE_MENU.get(), id);
         this.access = access;
         this.inventory = inventory;
         this.fuel = fuel;
+        returns = entity == null ? new ItemStackHandler(1) : entity.fuelReturns();
         serverTurbine = entity;
+        selectedDesign = entity != null && entity.getStatus().usesMirrors()
+            ? StarterAssembly.Design.MIRRORS : StarterAssembly.Design.CANOPY;
         data = entity == null ? new SimpleContainerData(DATA_COUNT) : serverData(entity);
+        upgrades = entity == null ? new GeneratorUpgrades(GeneratorUpgrades.Support.ALL,
+            this::maxUpgradeCards, this::activeUpgradeSlots, this::tier, () -> {})
+            : entity.upgradeSlot();
         addDataSlots(data);
-        addSlot(fuelSlot(0, 0));
+        addSlot(machineSlot(fuel, 0, 0, 0, FUEL_SLOT));
+        addSlot(machineSlot(returns, 0, 0, 0, FUEL_RETURN_SLOT));
+        for (int index = 0; index < UpgradeCards.SLOT_COUNT; index++) {
+            addSlot(machineSlot(upgrades, index, 0, 0, UPGRADE_SLOT + index));
+        }
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
             addSlot(inventorySlot(i, 0, 0));
         }
     }
 
-    void positionSlots(int fuelX, int fuelY, int inventoryX, int inventoryY) {
+    void positionSlots(int fuelX, int machineY, int inventoryX, int inventoryY) {
         // Only the client coordinates change. Slot indices and item handlers stay the same.
-        slots.set(0, fuelSlot(fuelX, fuelY));
+        slots.set(FUEL_SLOT, machineSlot(fuel, 0, fuelX, machineY, FUEL_SLOT));
+        slots.set(FUEL_RETURN_SLOT, machineSlot(returns, 0, fuelX + 30, machineY, FUEL_RETURN_SLOT));
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
             Slot slot = inventorySlot(i, inventoryX, inventoryY);
-            slot.index = i + 1;
+            slot.index = i + INVENTORY_START;
             slots.set(slot.index, slot);
         }
     }
 
-    private Slot fuelSlot(int x, int y) {
-        return new SlotItemHandler(fuel, 0, x, y) {
+    @Override
+    public void positionUpgradeSlots(List<Integer> page, int left, int top) {
+        int nextVisible = 0;
+        for (int index = 0; index < UpgradeCards.SLOT_COUNT; index++) {
+            int slot = UPGRADE_SLOT + index;
+            boolean visible = nextVisible < page.size() && page.get(nextVisible) == index;
+            int x = visible ? left + 18 * nextVisible++ : -10_000;
+            slots.set(slot, machineSlot(upgrades, index, x, visible ? top : -10_000, slot));
+        }
+    }
+
+    private Slot machineSlot(ItemStackHandler handler, int handlerIndex, int x, int y, int index) {
+        Slot slot = new SlotItemHandler(handler, handlerIndex, x, y) {
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return index != FUEL_RETURN_SLOT && super.mayPlace(stack);
+            }
+
+            @Override
+            public boolean isActive() {
+                return x >= 0;
+            }
+
             @Override
             public void setChanged() {
-                fuel.setStackInSlot(0, fuel.getStackInSlot(0));
+                handler.setStackInSlot(handlerIndex, handler.getStackInSlot(handlerIndex));
             }
         };
+        slot.index = index;
+        return slot;
     }
 
     private Slot inventorySlot(int index, int left, int top) {
@@ -113,24 +190,12 @@ final class TurbineMenu extends AbstractContainerMenu {
         return data.get(SHAFT);
     }
 
-    int radius() {
-        return data.get(RADIUS);
-    }
-
     int collectors() {
         return data.get(COLLECTORS) & 0xFFFF;
     }
 
-    int sunlit() {
-        return data.get(SUNLIT) & 0xFFFF;
-    }
-
-    int potential() {
-        return decode(CAPACITY_LOW, CAPACITY_HIGH);
-    }
-
-    int delivered() {
-        return decode(DELIVERED_LOW, DELIVERED_HIGH);
+    int production() {
+        return decode(PRODUCTION_LOW, PRODUCTION_HIGH);
     }
 
     Direction output() {
@@ -139,10 +204,6 @@ final class TurbineMenu extends AbstractContainerMenu {
 
     int tier() {
         return Math.max(1, data.get(TIER));
-    }
-
-    int tierBonus() {
-        return decode(BONUS_LOW, BONUS_HIGH);
     }
 
     int tierColor() {
@@ -159,6 +220,71 @@ final class TurbineMenu extends AbstractContainerMenu {
 
     int fuelRate() {
         return decode(FUEL_RATE_LOW, FUEL_RATE_HIGH);
+    }
+
+    boolean coolingEnabled() {
+        return data.get(COOLING_ENABLED) != 0;
+    }
+
+    int coolantAmount() {
+        return data.get(COOLANT_AMOUNT);
+    }
+
+    Fluid coolantFluid() {
+        return BuiltInRegistries.FLUID.byId(decode(COOLANT_ID_LOW, COOLANT_ID_HIGH));
+    }
+
+    int coolantColor() {
+        return decode(COOLANT_COLOR_LOW, COOLANT_COLOR_HIGH);
+    }
+
+    boolean incompatibleCoolant() {
+        return data.get(COOLANT_INCOMPATIBLE) != 0;
+    }
+
+    int coolingHeat() {
+        return data.get(COOLANT_HEAT);
+    }
+
+    boolean throttledByHeat() {
+        return coolingEnabled() && data.get(COOLANT_OUTPUT_PERCENT) < 100;
+    }
+
+    @Override
+    public int upgradeBonusPercent() {
+        return decode(UPGRADE_POWER_LOW, UPGRADE_POWER_HIGH);
+    }
+
+    int fuelSavingPercent() {
+        return data.get(UPGRADE_FUEL);
+    }
+
+    @Override
+    public int maxUpgradeCards() {
+        return data.get(UPGRADE_LIMIT);
+    }
+
+    int activeUpgradeSlots() {
+        return data.get(UPGRADE_SLOTS);
+    }
+
+    @Override
+    public List<Integer> visibleUpgradeSlots() {
+        return upgrades.visibleSlots(activeUpgradeSlots());
+    }
+
+    @Override
+    public int installedCards() {
+        return upgrades.total();
+    }
+
+    int storageCapacity() {
+        return decode(UPGRADE_STORAGE_LOW, UPGRADE_STORAGE_HIGH);
+    }
+
+    @Override
+    public int bufferedEnergy() {
+        return decode(BUFFER_LOW, BUFFER_HIGH);
     }
 
     boolean usesMirrors() {
@@ -189,16 +315,48 @@ final class TurbineMenu extends AbstractContainerMenu {
         return data.get(ASSEMBLY_MISSING + part.ordinal());
     }
 
+    int required(StarterAssembly.Part part) { return data.get(ASSEMBLY_REQUIRED + part.ordinal()); }
+    int assemblyHeight() { return Math.max(1, data.get(ASSEMBLY_HEIGHT)); }
+    int assemblyPower() { return decode(ASSEMBLY_POWER, ASSEMBLY_POWER + 1); }
+    int delivered() { return decode(DELIVERED, DELIVERED + 1); }
+    StarterAssembly.Design design() {
+        return data.get(ASSEMBLY_DESIGN) == 1 ? StarterAssembly.Design.MIRRORS : StarterAssembly.Design.CANOPY;
+    }
+    StarterAssembly.Result extensionResult() { return StarterAssembly.Result.values()[data.get(EXTENSION)]; }
+    int extensionCost() { return data.get(EXTENSION_COST); }
+    int extensionMissing() { return data.get(EXTENSION_MISSING); }
+
     @Override
     public boolean clickMenuButton(Player player, int action) {
-        if (action != ASSEMBLE_BUTTON || player != inventory.player || !(player instanceof ServerPlayer serverPlayer)
+        if (player != inventory.player || !(player instanceof ServerPlayer serverPlayer)
             || serverTurbine == null || !(serverTurbine.getLevel() instanceof ServerLevel level)
             || !stillValid(player)) {
             return false;
         }
-        var result = StarterAssembly.assemble(level, serverPlayer, serverTurbine);
+        if (action == PURGE_COOLANT_BUTTON && serverTurbine.incompatibleCoolant()) {
+            serverTurbine.cooling().tank().drain(Integer.MAX_VALUE, IFluidHandler.FluidAction.EXECUTE);
+            broadcastChanges();
+            return true;
+        }
+        if (action == SWITCH_DESIGN_BUTTON) {
+            selectedDesign = selectedDesign == StarterAssembly.Design.CANOPY ? StarterAssembly.Design.MIRRORS : StarterAssembly.Design.CANOPY;
+            assembly = null;
+            assemblyFeedback = null;
+            broadcastChanges();
+            return true;
+        }
+        if (action != ASSEMBLE_BUTTON && action != PREPARE_EXTENSION_BUTTON) {
+            return false;
+        }
+        var result = action == PREPARE_EXTENSION_BUTTON ? StarterAssembly.assembleExtension(level, serverPlayer, serverTurbine)
+            : StarterAssembly.assemble(level, serverPlayer, serverTurbine, selectedDesign);
         assemblyFeedback = result == StarterAssembly.Result.PROTECTED || result == StarterAssembly.Result.FAILED ? result : null;
         assembly = null;
+        extension = null;
+        if (action == PREPARE_EXTENSION_BUTTON && assemblyFeedback != null) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("screen.solar_chimney.assembly."
+                + result.name().toLowerCase(java.util.Locale.ROOT)), true);
+        }
         broadcastChanges();
         return true;
     }
@@ -207,10 +365,20 @@ final class TurbineMenu extends AbstractContainerMenu {
         var level = (ServerLevel) entity.getLevel();
         long now = level.getGameTime();
         if (assembly == null || now < checkedAssemblyAt || now - checkedAssemblyAt >= 4) {
-            assembly = StarterAssembly.inspect(level, (ServerPlayer) inventory.player, entity);
+            assembly = StarterAssembly.inspect(level, (ServerPlayer) inventory.player, entity, selectedDesign);
             checkedAssemblyAt = now;
         }
         return assembly;
+    }
+
+    private StarterAssembly.Report extensionReport(TurbineEntity entity) {
+        var level = (ServerLevel) entity.getLevel();
+        long now = level.getGameTime();
+        if (extension == null || now < checkedExtensionAt || now - checkedExtensionAt >= 4) {
+            extension = StarterAssembly.inspectExtension(level, (ServerPlayer) inventory.player, entity);
+            checkedExtensionAt = now;
+        }
+        return extension;
     }
 
     BlockPos turbinePosition() {
@@ -227,9 +395,34 @@ final class TurbineMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public void broadcastChanges() {
+        var turbine = serverTurbine;
+        if (turbine == null || broadcastSnapshot != null) {
+            super.broadcastChanges();
+            return;
+        }
+        // All fields sent in this update use the same production snapshot.
+        broadcastSnapshot = new ProductionSnapshot(turbine.getStatus(), turbine.upgradeEffects(),
+            turbine.fuelInfo(), turbine.coolantTint());
+        try {
+            super.broadcastChanges();
+        } finally {
+            broadcastSnapshot = null;
+        }
+    }
+
+    @Override
     public boolean stillValid(Player player) {
-        return stillValid(access, player, ModContent.TURBINE.get())
-            && access.evaluate((level, pos) -> level.getBlockEntity(pos) == serverTurbine, true);
+        var turbine = serverTurbine;
+        if (turbine == null) {
+            return true;
+        }
+        return access.evaluate((level, pos) -> level == player.level() && level instanceof ServerLevel serverLevel
+            && !turbine.isRemoved() && player.canInteractWithBlock(pos, 4)
+            && TurbineAccess.canOperate(turbine, player)
+            && level.hasChunkAt(pos) && level.hasChunkAt(turbine.getBlockPos())
+            && level.getBlockEntity(turbine.getBlockPos()) == turbine
+            && TurbineAccess.includes(serverLevel, turbine, pos, level.getBlockState(pos)), false);
     }
 
     @Override
@@ -240,8 +433,14 @@ final class TurbineMenu extends AbstractContainerMenu {
         }
         var stack = source.getItem();
         var original = stack.copy();
-        boolean moved = slot == 0 ? moveItemStackTo(stack, 1, slots.size(), true)
-            : slots.getFirst().mayPlace(stack) && moveItemStackTo(stack, 0, 1, false);
+        boolean moved;
+        if (slot < INVENTORY_START) {
+            moved = moveItemStackTo(stack, INVENTORY_START, slots.size(), true);
+        } else if (stack.is(ModContent.UPGRADE_CARD.get())) {
+            moved = upgrades.moveIn(stack, activeUpgradeSlots());
+        } else {
+            moved = slots.get(FUEL_SLOT).mayPlace(stack) && moveItemStackTo(stack, FUEL_SLOT, FUEL_RETURN_SLOT, false);
+        }
         if (!moved) {
             return ItemStack.EMPTY;
         }
@@ -258,8 +457,63 @@ final class TurbineMenu extends AbstractContainerMenu {
         return new ContainerData() {
             @Override
             public int get(int index) {
+                var snapshot = broadcastSnapshot;
+                if (index >= ASSEMBLY_DESIGN && index < ASSEMBLY_MISSING) {
+                    var settings = SolarConfig.settings();
+                    var status = snapshot == null ? entity.getStatus() : snapshot.status();
+                    return switch (index) {
+                        case ASSEMBLY_DESIGN -> selectedDesign.ordinal();
+                        case ASSEMBLY_HEIGHT -> settings.minHeight();
+                        case ASSEMBLY_POWER, ASSEMBLY_POWER + 1 -> {
+                            int side = 2 * Math.max(settings.minRadius(), status.radius()) + 1;
+                            int height = selectedDesign == StarterAssembly.Design.CANOPY
+                                ? Math.max(settings.minHeight(), status.height()) : Math.max(1, status.height());
+                            int cells = selectedDesign == StarterAssembly.Design.CANOPY ? side * side - 1 : 4 * settings.minRadius();
+                            long estimate = settings.baseOutput() + (long) settings.collectorOutput() * cells
+                                + (long) settings.shaftOutput() * height + status.tier().bonus();
+                            int rate = (int) Math.min(settings.maxOutput(), estimate);
+                            yield index == ASSEMBLY_POWER ? rate & 0xFFFF : rate >>> 16;
+                        }
+                        case DELIVERED -> status.deliveredFePerTick() & 0xFFFF;
+                        case DELIVERED + 1 -> status.deliveredFePerTick() >>> 16;
+                        case EXTENSION -> extensionReport(entity).result().ordinal();
+                        case EXTENSION_COST -> extensionReport(entity).required().getOrDefault(StarterAssembly.Part.CASING, 0);
+                        case EXTENSION_MISSING -> extensionReport(entity).missing().getOrDefault(StarterAssembly.Part.CASING, 0);
+                        default -> 0;
+                    };
+                }
+                if (index >= ASSEMBLY_REQUIRED) {
+                    return assemblyReport(entity).required().getOrDefault(STARTER_PARTS[index - ASSEMBLY_REQUIRED], 0);
+                }
                 if (index >= ASSEMBLY_MISSING) {
                     return assemblyReport(entity).missing().getOrDefault(STARTER_PARTS[index - ASSEMBLY_MISSING], 0);
+                }
+                if (index >= UPGRADE_LIMIT) {
+                    var effects = UpgradeCards.Effects.NONE;
+                    if (index >= UPGRADE_POWER_LOW && index <= UPGRADE_STORAGE_HIGH) {
+                        effects = snapshot == null ? entity.upgradeEffects() : snapshot.upgrades();
+                    }
+                    return switch (index) {
+                        case UPGRADE_LIMIT -> SolarConfig.settings().maxUpgradeCards();
+                        case UPGRADE_SLOTS -> SolarConfig.settings().upgradeSlots();
+                        case UPGRADE_POWER_LOW -> effects.productionPercent() & 0xFFFF;
+                        case UPGRADE_POWER_HIGH -> effects.productionPercent() >>> 16;
+                        case UPGRADE_FUEL -> effects.fuelSavingPercent();
+                        case UPGRADE_STORAGE_LOW -> effects.storageFe() & 0xFFFF;
+                        case UPGRADE_STORAGE_HIGH -> effects.storageFe() >>> 16;
+                        case BUFFER_LOW -> entity.bufferedEnergy() & 0xFFFF;
+                        case BUFFER_HIGH -> entity.bufferedEnergy() >>> 16;
+                        case COOLING_ENABLED -> SolarConfig.settings().cooling().enabled() ? 1 : 0;
+                        case COOLANT_AMOUNT -> entity.cooling().coolant().getAmount();
+                        case COOLANT_HEAT -> entity.cooling().heat();
+                        case COOLANT_OUTPUT_PERCENT -> entity.cooling().productionPercent(SolarConfig.settings().cooling());
+                        case COOLANT_ID_LOW -> BuiltInRegistries.FLUID.getId(entity.cooling().coolant().getFluid()) & 0xFFFF;
+                        case COOLANT_ID_HIGH -> BuiltInRegistries.FLUID.getId(entity.cooling().coolant().getFluid()) >>> 16;
+                        case COOLANT_COLOR_LOW -> (snapshot == null ? entity.coolantTint() : snapshot.coolantTint()) & 0xFFFF;
+                        case COOLANT_COLOR_HIGH -> (snapshot == null ? entity.coolantTint() : snapshot.coolantTint()) >>> 16;
+                        case COOLANT_INCOMPATIBLE -> entity.incompatibleCoolant() ? 1 : 0;
+                        default -> throw new IndexOutOfBoundsException(index);
+                    };
                 }
                 if (index == ASSEMBLY_REACH) {
                     return SolarConfig.settings().maxRadius() + 2;
@@ -274,22 +528,17 @@ final class TurbineMenu extends AbstractContainerMenu {
                 if (index >= POSITION) {
                     return (int) (entity.getBlockPos().asLong() >>> (16 * (index - POSITION))) & 0xFFFF;
                 }
-                var status = entity.getStatus();
-                var fuel = index >= FUEL_TIER && index <= FUEL_RATE_HIGH ? entity.fuelInfo() : null;
+                var status = snapshot == null ? entity.getStatus() : snapshot.status();
+                var fuel = index >= FUEL_TIER && index <= FUEL_RATE_HIGH
+                    ? (snapshot == null ? entity.fuelInfo() : snapshot.fuel()) : null;
                 return switch (index) {
                     case REASON -> status.reason().ordinal();
                     case SHAFT -> status.height();
-                    case RADIUS -> status.radius();
                     case COLLECTORS -> status.collectors();
-                    case SUNLIT -> status.sunlitCollectors();
-                    case CAPACITY_LOW -> status.potentialFePerTick() & 0xFFFF;
-                    case CAPACITY_HIGH -> status.potentialFePerTick() >>> 16;
-                    case DELIVERED_LOW -> status.deliveredFePerTick() & 0xFFFF;
-                    case DELIVERED_HIGH -> status.deliveredFePerTick() >>> 16;
+                    case PRODUCTION_LOW -> status.potentialFePerTick() & 0xFFFF;
+                    case PRODUCTION_HIGH -> status.potentialFePerTick() >>> 16;
                     case DIRECTION -> entity.getBlockState().getValue(TurbineBlock.FACING).get3DDataValue();
                     case TIER -> status.tier().number();
-                    case BONUS_LOW -> status.tier().bonus() & 0xFFFF;
-                    case BONUS_HIGH -> status.tier().bonus() >>> 16;
                     case COLOR_LOW -> status.tier().color() & 0xFFFF;
                     case COLOR_HIGH -> status.tier().color() >>> 16;
                     case FUEL_PROGRESS -> entity.fuelProgress();
@@ -312,4 +561,7 @@ final class TurbineMenu extends AbstractContainerMenu {
             }
         };
     }
+
+    private record ProductionSnapshot(SolarStructure.Status status, UpgradeCards.Effects upgrades, @Nullable Fuels.Heat fuel,
+                                      int coolantTint) {}
 }

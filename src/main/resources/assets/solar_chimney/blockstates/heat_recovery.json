@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "active=false,facing=north": {
+      "model": "solar_chimney:block/heat_recovery"
+    },
+    "active=true,facing=north": {
+      "model": "solar_chimney:block/heat_recovery_active"
+    },
+    "active=false,facing=east": {
+      "model": "solar_chimney:block/heat_recovery",
+      "y": 90
+    },
+    "active=true,facing=east": {
+      "model": "solar_chimney:block/heat_recovery_active",
+      "y": 90
+    },
+    "active=false,facing=south": {
+      "model": "solar_chimney:block/heat_recovery",
+      "y": 180
+    },
+    "active=true,facing=south": {
+      "model": "solar_chimney:block/heat_recovery_active",
+      "y": 180
+    },
+    "active=false,facing=west": {
+      "model": "solar_chimney:block/heat_recovery",
+      "y": 270
+    },
+    "active=true,facing=west": {
+      "model": "solar_chimney:block/heat_recovery_active",
+      "y": 270
+    }
+  }
+}

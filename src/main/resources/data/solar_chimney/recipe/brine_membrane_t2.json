@@ -1,0 +1,28 @@
+{
+  "neoforge:conditions": [{ "type": "neoforge:false" }],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GCG",
+    "SRS",
+    "GCG"
+  ],
+  "key": {
+    "G": {
+      "tag": "solar_chimney:recipe_ingredients/glass_pane"
+    },
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    },
+    "S": {
+      "tag": "solar_chimney:brine_salts"
+    },
+    "R": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:brine_membrane_t2",
+    "count": 1
+  }
+}

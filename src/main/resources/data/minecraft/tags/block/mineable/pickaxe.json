@@ -11,6 +11,15 @@
     "solar_chimney:gantry",
     "solar_chimney:concentrator_casing",
     "solar_chimney:service_hatch",
-    "solar_chimney:collector"
+    "solar_chimney:collector",
+    "solar_chimney:hydro_turbine",
+    "solar_chimney:hydro_casing",
+    "solar_chimney:hydro_intake",
+    "solar_chimney:hydro_runner_t1",
+    "solar_chimney:hydro_runner_t2",
+    "solar_chimney:hydro_runner_t3",
+    "solar_chimney:brine_dynamo",
+    "solar_chimney:heat_recovery",
+    "solar_chimney:evaporation_basin"
   ]
 }

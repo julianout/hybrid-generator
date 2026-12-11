@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "solar_chimney:item/upgrade_card_efficiency",
+    "layer1": "solar_chimney:item/upgrade_card_efficiency_tint"
+  }
+}

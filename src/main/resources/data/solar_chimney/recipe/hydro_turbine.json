@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CIC",
+    "RMR",
+    "CIC"
+  ],
+  "key": {
+    "C": {
+      "item": "solar_chimney:hydro_casing"
+    },
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "R": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    },
+    "M": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:hydro_turbine",
+    "count": 1
+  }
+}

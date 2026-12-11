@@ -1,0 +1,11 @@
+{
+  "fe_per_tick": 16,
+  "heat_sources": "solar_chimney:heat_recovery_sources",
+  "active_property": "lit",
+  "color": "#DE9A62",
+  "coolant": {
+    "fluid": "solar_chimney:brine",
+    "bonus_fe_per_tick": 8,
+    "mb_per_tick": 1
+  }
+}

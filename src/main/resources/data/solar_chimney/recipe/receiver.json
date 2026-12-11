@@ -14,7 +14,7 @@
       "tag": "solar_chimney:recipe_ingredients/iron_ingot"
     },
     "S": {
-      "item": "solar_chimney:shaft"
+      "tag": "solar_chimney:shafts"
     },
     "R": {
       "tag": "solar_chimney:recipe_ingredients/redstone"

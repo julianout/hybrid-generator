@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "III",
+    "CRC",
+    " C "
+  ],
+  "key": {
+    "I": {
+      "tag": "solar_chimney:recipe_ingredients/iron_ingot"
+    },
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    },
+    "R": {
+      "tag": "solar_chimney:recipe_ingredients/redstone"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:heat_recovery",
+    "count": 1
+  }
+}

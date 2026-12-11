@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "tag": "solar_chimney:recipe_ingredients/coolant_container" },
+    { "tag": "solar_chimney:recipe_ingredients/coolant_base" },
+    { "tag": "solar_chimney:recipe_ingredients/quartz" },
+    { "tag": "solar_chimney:recipe_ingredients/redstone" }
+  ],
+  "result": {
+    "id": "solar_chimney:coolant_bucket",
+    "count": 1
+  }
+}

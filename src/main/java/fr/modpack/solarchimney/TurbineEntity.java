@@ -1,7 +1,9 @@
 package fr.modpack.solarchimney;
 
+import it.unimi.dsi.fastutil.HashCommon;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -20,6 +22,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,6 +31,7 @@ final class TurbineEntity extends BlockEntity {
     private static final SolarStructure.Layout UNCHECKED = SolarStructure.Layout.empty(SolarStructure.Reason.SHAFT_TOO_SHORT);
 
     private final IEnergyStorage output = new OutputEnergy();
+    private final TurbineCooling cooling = new TurbineCooling(this::setChanged, this::acceptsCoolant);
     private final ItemStackHandler fuelSlot = new ItemStackHandler(1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
@@ -45,22 +50,37 @@ final class TurbineEntity extends BlockEntity {
 
         @Override
         protected void onContentsChanged(int slot) {
-            fuelChanged = true;
-            setChanged();
+            markProductionChanged();
         }
     };
+    private final ItemStackHandler fuelReturns = new ItemStackHandler(1) {
+        @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return pushing || isRemoved() ? ItemStack.EMPTY : super.extractItem(slot, amount, simulate);
+        }
+
+        @Override protected void onContentsChanged(int slot) { markProductionChanged(); }
+    };
+    private final IItemHandler fuelInlet = new ItemPort(fuelSlot, true);
+    private final IItemHandler fuelOutlet = new ItemPort(fuelReturns, false);
+    private final GeneratorUpgrades upgradeSlot = new GeneratorUpgrades(GeneratorUpgrades.Support.ALL,
+        () -> getStatus().tier().number(), this::markProductionChanged);
+    private UpgradeCards.Effects upgrades = UpgradeCards.Effects.NONE;
     private SolarStructure.Layout layout = UNCHECKED;
     private SolarStructure.Status status = UNCHECKED.status(SolarStructure.Reason.SHAFT_TOO_SHORT, 0);
     private List<BlockPos> mirrorBeams = List.of();
     private int housingLayers;
     private int housingColor = ShaftTiers.BASE_COLOR;
+    private boolean assemblyComplete;
+    @Nullable private UUID owner;
     @Nullable private SolarConfig.Settings settings;
     @Nullable private ResourceManager resourcesUsed;
     @Nullable private SolarData data;
     @Nullable private Fuels.Heat burning;
     @Nullable private Fuels.Heat offeredFuel;
     private int burnTicks;
-    private boolean fuelChanged;
+    private int fuelCostRemainder;
+    private int storedEnergy;
+    private boolean productionChanged;
     private boolean spentFuelThisTick;
     private boolean burnedLastTick;
     @Nullable private BlockCapabilityCache<IEnergyStorage, @Nullable Direction> targetCache;
@@ -68,14 +88,36 @@ final class TurbineEntity extends BlockEntity {
     @Nullable private BlockState cachedTargetState;
     @Nullable private Direction checkedFace;
     private long checkedAt = Long.MIN_VALUE;
+    private long nextStructureCheck;
     private long budgetTick = Long.MIN_VALUE;
     // Amount already extracted or reserved for a receiver call during budgetTick.
     private int claimed;
     private int previousDelivery;
     private boolean pushing;
+    private float oldRotorAngle;
+    private float rotorAngle;
+    private float rotorSpeed;
+    private float oldRotorSpeed;
 
     TurbineEntity(BlockPos pos, BlockState state) {
         super(ModContent.TURBINE_ENTITY.get(), pos, state);
+    }
+
+    static void clientTick(Level level, BlockPos pos, BlockState state, TurbineEntity turbine) {
+        boolean active = state.getValue(TurbineBlock.ACTIVE);
+        turbine.oldRotorSpeed = turbine.rotorSpeed;
+        turbine.rotorSpeed += ((active ? 12F : 0F) - turbine.rotorSpeed) * (active ? .15F : .11F);
+        if (turbine.rotorSpeed < .04F) turbine.rotorSpeed = 0F;
+        turbine.oldRotorAngle = turbine.rotorAngle;
+        turbine.rotorAngle = (turbine.rotorAngle + turbine.rotorSpeed) % 360F;
+    }
+
+    float rotorAngle(float partialTick) {
+        return oldRotorAngle + rotorSpeed * partialTick;
+    }
+
+    float rotorActivity(float partialTick) {
+        return net.minecraft.util.Mth.lerp(partialTick, oldRotorSpeed, rotorSpeed) / 12F;
     }
 
     static void serverTick(Level level, BlockPos pos, BlockState state, TurbineEntity turbine) {
@@ -87,6 +129,7 @@ final class TurbineEntity extends BlockEntity {
         if (turbine.isRemoved()) {
             return;
         }
+        turbine.chargeStorage();
         var field = turbine.layout.mirrorField();
         List<BlockPos> beams = field != null && turbine.status.reason() == SolarStructure.Reason.GENERATING
             ? field.rays() : List.of();
@@ -97,6 +140,9 @@ final class TurbineEntity extends BlockEntity {
         boolean housingChanged = turbine.housingLayers != layers || turbine.housingColor != color;
         turbine.housingLayers = layers;
         turbine.housingColor = color;
+        boolean complete = StarterAssembly.hasCompletedStructure(turbine.status, 4 * SolarConfig.settings().minRadius());
+        boolean assemblyChanged = turbine.assemblyComplete != complete;
+        turbine.assemblyComplete = complete;
         boolean active = turbine.status.reason() == SolarStructure.Reason.GENERATING
             || turbine.status.reason() == SolarStructure.Reason.FUEL_GENERATING
             && (turbine.spentFuelThisTick || turbine.burnedLastTick);
@@ -106,7 +152,7 @@ final class TurbineEntity extends BlockEntity {
         BlockState current = turbine.getBlockState();
         if (current.getValue(TurbineBlock.ACTIVE) != active) {
             serverLevel.setBlock(pos, current.setValue(TurbineBlock.ACTIVE, active), Block.UPDATE_CLIENTS);
-        } else if (beamsChanged || housingChanged) {
+        } else if (beamsChanged || housingChanged || assemblyChanged) {
             serverLevel.sendBlockUpdated(pos, current, current, Block.UPDATE_CLIENTS);
         }
     }
@@ -123,12 +169,17 @@ final class TurbineEntity extends BlockEntity {
         return housingColor;
     }
 
+    boolean assemblyComplete() {
+        return assemblyComplete;
+    }
+
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
         tag.putLongArray("MirrorBeams", mirrorBeams.stream().mapToLong(BlockPos::asLong).toArray());
         tag.putInt("HousingLayers", housingLayers);
         tag.putInt("HousingColor", housingColor);
+        tag.putBoolean("AssemblyComplete", assemblyComplete);
         return tag;
     }
 
@@ -142,6 +193,7 @@ final class TurbineEntity extends BlockEntity {
         mirrorBeams = Arrays.stream(tag.getLongArray("MirrorBeams")).limit(4).mapToObj(BlockPos::of).toList();
         housingLayers = Math.clamp(tag.getInt("HousingLayers"), 0, SolarConfig.SHAFT_LIMIT + 1);
         housingColor = tag.getInt("HousingColor") & 0xFFFFFF;
+        assemblyComplete = tag.getBoolean("AssemblyComplete");
     }
 
     @Override
@@ -157,6 +209,62 @@ final class TurbineEntity extends BlockEntity {
         return fuelSlot;
     }
 
+    ItemStackHandler fuelReturns() { return fuelReturns; }
+
+    IItemHandler fuelPort(@Nullable Direction face) {
+        return face == Direction.DOWN ? fuelOutlet : fuelInlet;
+    }
+
+    GeneratorUpgrades upgradeSlot() {
+        return upgradeSlot;
+    }
+
+    void setOwner(UUID owner) {
+        this.owner = owner;
+        setChanged();
+    }
+
+    @Nullable UUID owner() {
+        return owner;
+    }
+
+    private void markProductionChanged() {
+        productionChanged = true;
+        setChanged();
+    }
+
+    UpgradeCards.Effects upgradeEffects() {
+        var serverLevel = operationalLevel();
+        if (serverLevel != null) {
+            prepareBudget(serverLevel);
+        }
+        return upgrades;
+    }
+
+    int bufferedEnergy() {
+        return storedEnergy;
+    }
+
+    TurbineCooling cooling() {
+        return cooling;
+    }
+
+    private boolean acceptsCoolant(FluidStack fluid) {
+        var serverLevel = operationalLevel();
+        return serverLevel != null && SolarConfig.settings().cooling().enabled()
+            && serverData(serverLevel).coolants().find(fluid, getStatus().tier().number()) != null;
+    }
+
+    boolean incompatibleCoolant() {
+        var fluid = cooling.coolant();
+        return SolarConfig.settings().cooling().enabled() && !fluid.isEmpty() && !acceptsCoolant(fluid);
+    }
+
+    int coolantTint() {
+        var serverLevel = operationalLevel();
+        return serverLevel == null ? -1 : serverData(serverLevel).coolants().color(cooling.coolant(), getStatus().tier().number());
+    }
+
     int fuelProgress() {
         return burning == null ? 0 : (int) (1_000L * burnTicks / burning.duration());
     }
@@ -168,7 +276,22 @@ final class TurbineEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        if (owner != null) {
+            tag.putUUID("Owner", owner);
+        }
         tag.put("FuelSlot", fuelSlot.serializeNBT(registries));
+        if (!fuelReturns.getStackInSlot(0).isEmpty()) tag.put("FuelReturns", fuelReturns.serializeNBT(registries));
+        upgradeSlot.save(tag, registries);
+        var savedCooling = cooling.save(registries);
+        if (!savedCooling.isEmpty()) {
+            tag.put("Cooling", savedCooling);
+        }
+        if (storedEnergy > 0) {
+            tag.putInt("StoredEnergy", storedEnergy);
+        }
+        if (fuelCostRemainder > 0) {
+            tag.putInt("FuelCostRemainder", fuelCostRemainder);
+        }
         if (burning != null && burnTicks > 0) {
             Fuels.Heat.CODEC.codec().encodeStart(NbtOps.INSTANCE, burning).result().ifPresent(heat -> tag.put("FuelHeat", heat));
             tag.putInt("FuelTicks", burnTicks);
@@ -178,9 +301,19 @@ final class TurbineEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        owner = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
         if (tag.contains("FuelSlot", CompoundTag.TAG_COMPOUND)) {
             fuelSlot.deserializeNBT(registries, tag.getCompound("FuelSlot"));
         }
+        fuelReturns.setStackInSlot(0, ItemStack.EMPTY);
+        if (tag.contains("FuelReturns", CompoundTag.TAG_COMPOUND)) {
+            fuelReturns.deserializeNBT(registries, tag.getCompound("FuelReturns"));
+        }
+        upgradeSlot.load(tag, registries);
+        cooling.load(registries, tag.getCompound("Cooling"));
+        storedEnergy = Math.max(0, tag.getInt("StoredEnergy"));
+        fuelCostRemainder = Math.clamp(tag.getInt("FuelCostRemainder"), 0, 99);
+        productionChanged = true;
         burning = tag.contains("FuelHeat")
             ? Fuels.Heat.CODEC.codec().parse(NbtOps.INSTANCE, tag.get("FuelHeat")).result().orElse(null) : null;
         burnTicks = burning == null ? 0 : Math.clamp(tag.getInt("FuelTicks"), 0, burning.duration());
@@ -192,7 +325,7 @@ final class TurbineEntity extends BlockEntity {
             prepareBudget(serverLevel);
         }
         // Player menus may poll before block entities tick. Show the previous complete tick.
-        return status.withDelivered(status.potentialFePerTick() == 0 ? 0 : previousDelivery);
+        return status.withDelivered(status.potentialFePerTick() == 0 && upgrades.storageFe() == 0 && storedEnergy == 0 ? 0 : previousDelivery);
     }
 
     void invalidateStructure() {
@@ -226,11 +359,14 @@ final class TurbineEntity extends BlockEntity {
         ResourceManager resources = level.getServer().getResourceManager();
         Direction face = getBlockState().getValue(TurbineBlock.FACING);
         if (budgetTick == now && settings == configured && resourcesUsed == resources
-            && checkedAt != Long.MIN_VALUE && checkedFace == face && !fuelChanged) {
+            && checkedAt != Long.MIN_VALUE && checkedFace == face && !productionChanged) {
             return;
         }
+        SolarData configuredData = serverData(level);
         int delivered = status.deliveredFePerTick();
         if (budgetTick != now) {
+            int generated = budgetTick == now - 1 ? claimed : 0;
+            cooling.tick(generated, configured.cooling(), configuredData.coolants().find(cooling.coolant(), status.tier().number()));
             previousDelivery = budgetTick == now - 1 ? delivered : 0;
             burnedLastTick = budgetTick == now - 1 && spentFuelThisTick;
             budgetTick = now;
@@ -239,7 +375,6 @@ final class TurbineEntity extends BlockEntity {
             spentFuelThisTick = false;
             offeredFuel = null;
         }
-        SolarData configuredData = serverData(level);
         if (checkedFace != face) {
             if (checkedFace == null) {
                 level.invalidateCapabilities(worldPosition.relative(face));
@@ -247,11 +382,21 @@ final class TurbineEntity extends BlockEntity {
             checkedFace = face;
             invalidateStructure();
         }
+        boolean refreshUpgrades = settings != configured || productionChanged;
+        int previousTier = layout.tier().number();
         if (settings != configured || checkedAt == Long.MIN_VALUE || now < checkedAt
-            || now - checkedAt >= configured.rescanTicks() || !SolarStructure.isLoaded(level, worldPosition, layout.radius())) {
+            || now >= nextStructureCheck || !SolarStructure.isLoaded(level, worldPosition, layout.radius())) {
             settings = configured;
             layout = SolarStructure.scan(level, worldPosition, configured, configuredData.tiers());
             checkedAt = now;
+            // Stagger periodic checks even when neighbouring turbines were loaded in the same tick.
+            int interval = configured.rescanTicks();
+            int phase = Math.floorMod(HashCommon.murmurHash3(worldPosition.asLong()), interval);
+            int delay = Math.floorMod(phase - Math.floorMod(now, interval) - 1, interval) + 1;
+            nextStructureCheck = now + delay;
+        }
+        if (refreshUpgrades || previousTier != layout.tier().number()) {
+            upgrades = upgradeSlot.effects(configured, layout.tier().number());
         }
         var solar = SolarStructure.evaluate(level, worldPosition, layout, configured);
         if (solar.reason() == SolarStructure.Reason.NO_SUNLIGHT) {
@@ -259,8 +404,10 @@ final class TurbineEntity extends BlockEntity {
         } else if (!spentFuelThisTick) {
             offeredFuel = null;
         }
-        status = solar.withDelivered(delivered);
-        fuelChanged = false;
+        int boosted = upgrades.boost(solar.potentialFePerTick());
+        int cooledOutput = (int) (boosted * (long) cooling.productionPercent(configured.cooling()) / 100);
+        status = solar.withRates(boosted > 0 ? Math.max(1, cooledOutput) : 0, delivered);
+        productionChanged = false;
     }
 
     private SolarData serverData(ServerLevel level) {
@@ -283,29 +430,62 @@ final class TurbineEntity extends BlockEntity {
         if (layout.tier().number() < offeredFuel.minimumTier()) {
             return layout.status(SolarStructure.Reason.FUEL_TIER_TOO_LOW, 0);
         }
+        if (burnTicks == 0 && !fuelReturns.insertItem(0, fuelRemainder(), true).isEmpty()) {
+            return layout.status(SolarStructure.Reason.FUEL_OUTPUT_FULL, 0);
+        }
         int power = Math.min(configured.maxOutput(), offeredFuel.output());
         return layout.status(power > 0 ? SolarStructure.Reason.FUEL_GENERATING : SolarStructure.Reason.OUTPUT_DISABLED, power);
     }
 
-    private void recordDelivery(int accepted) {
-        if (accepted <= 0) {
-            return;
-        }
+    private void spendFuel() {
         if (status.reason() == SolarStructure.Reason.FUEL_GENERATING && offeredFuel != null && !spentFuelThisTick) {
             spentFuelThisTick = true;
             if (burnTicks == 0) {
+                var remainder = fuelRemainder();
                 fuelSlot.extractItem(0, 1, false);
+                fuelReturns.insertItem(0, remainder, false);
                 burning = offeredFuel;
                 burnTicks = burning.duration();
             }
-            burnTicks--;
+            fuelCostRemainder += 100 - upgrades.fuelSavingPercent();
+            if (fuelCostRemainder >= 100) {
+                burnTicks--;
+                fuelCostRemainder -= 100;
+            }
             setChanged();
         }
-        status = status.withDelivered(status.deliveredFePerTick() + accepted);
+    }
+
+    private ItemStack fuelRemainder() {
+        var stack = fuelSlot.getStackInSlot(0);
+        return stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(1).getCraftingRemainingItem();
+    }
+
+    private void chargeStorage() {
+        int charge = Math.min(remaining(), Math.max(0, upgrades.storageFe() - storedEnergy));
+        if (charge > 0) {
+            claimed += charge;
+            storedEnergy += charge;
+            spendFuel();
+            setChanged();
+        }
+    }
+
+    private void recordDelivery(int generated, int buffered) {
+        if (generated > 0) {
+            spendFuel();
+        }
+        if (buffered > 0) {
+            setChanged();
+        }
+        int delivered = (int) Math.min(Integer.MAX_VALUE, status.deliveredFePerTick() + (long) generated + buffered);
+        status = status.withDelivered(delivered);
     }
 
     private void push(ServerLevel level, Direction face) {
-        int offer = remaining();
+        int direct = remaining();
+        int buffered = Math.min(Integer.MAX_VALUE - direct, dischargeableEnergy());
+        int offer = direct + buffered;
         BlockPos targetPos = worldPosition.relative(face, layout.assembly().formed() ? 2 : 1);
         if (offer == 0 || pushing || !level.hasChunkAt(targetPos)) {
             return;
@@ -324,20 +504,28 @@ final class TurbineEntity extends BlockEntity {
         }
 
         // Reserve before calling the neighbor, whose implementation may query our own capability.
-        claimed += offer;
+        claimed += direct;
+        storedEnergy -= buffered;
         pushing = true;
-        int accepted;
+        int accepted = 0;
         try {
             accepted = Math.clamp(target.receiveEnergy(offer, false), 0, offer);
         } finally {
             pushing = false;
+            claimed -= direct - Math.min(accepted, direct);
+            storedEnergy += buffered - Math.max(0, accepted - direct);
         }
-        claimed -= offer - accepted;
-        recordDelivery(accepted);
+        if (accepted > 0) {
+            recordDelivery(Math.min(accepted, direct), Math.max(0, accepted - direct));
+        }
     }
 
     private int remaining() {
         return Math.max(0, status.potentialFePerTick() - claimed);
+    }
+
+    private int dischargeableEnergy() {
+        return layout.problem() == null && status.reason() != SolarStructure.Reason.REDSTONE_DISABLED ? storedEnergy : 0;
     }
 
     @Nullable
@@ -361,12 +549,14 @@ final class TurbineEntity extends BlockEntity {
                 return 0;
             }
             prepareBudget(serverLevel);
-            int extraction = Math.min(maxExtract, remaining());
-            if (!simulate && extraction > 0) {
-                claimed += extraction;
-                recordDelivery(extraction);
+            int direct = Math.min(maxExtract, remaining());
+            int buffered = Math.min(maxExtract - direct, dischargeableEnergy());
+            if (!simulate && direct + buffered > 0) {
+                claimed += direct;
+                storedEnergy -= buffered;
+                recordDelivery(direct, buffered);
             }
-            return extraction;
+            return direct + buffered;
         }
 
         @Override
@@ -376,12 +566,18 @@ final class TurbineEntity extends BlockEntity {
                 return 0;
             }
             prepareBudget(serverLevel);
-            return remaining();
+            return (int) Math.min(Integer.MAX_VALUE, remaining() + (long) dischargeableEnergy());
         }
 
         @Override
         public int getMaxEnergyStored() {
-            return SolarConfig.settings().maxOutput();
+            var serverLevel = operationalLevel();
+            if (serverLevel != null) {
+                prepareBudget(serverLevel);
+            }
+            int capacity = Math.max(upgrades.storageFe(), storedEnergy);
+            int generation = Math.max(SolarConfig.settings().maxOutput(), status.potentialFePerTick());
+            return (int) Math.min(Integer.MAX_VALUE, capacity + (long) generation);
         }
 
         @Override

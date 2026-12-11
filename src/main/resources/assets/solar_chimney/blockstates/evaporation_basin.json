@@ -1,0 +1,25 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "solar_chimney:block/evaporation_basin"
+      }
+    },
+    {
+      "when": {
+        "wet": "true"
+      },
+      "apply": {
+        "model": "solar_chimney:block/evaporation_basin_water"
+      }
+    },
+    {
+      "when": {
+        "has_crystals": "true"
+      },
+      "apply": {
+        "model": "solar_chimney:block/evaporation_basin_salt"
+      }
+    }
+  ]
+}

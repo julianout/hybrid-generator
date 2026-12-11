@@ -1,0 +1,7 @@
+{
+  "fluid_tag": "solar_chimney:coolants/coolant",
+  "minimum_tier": 3,
+  "fe_per_millibucket": 32000,
+  "cooling_per_tick": 20,
+  "color": "#56DBAB"
+}

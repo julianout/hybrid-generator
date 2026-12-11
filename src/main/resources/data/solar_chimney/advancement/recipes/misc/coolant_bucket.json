@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_ice": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [{ "items": "#solar_chimney:recipe_ingredients/coolant_base" }] }
+    },
+    "has_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "solar_chimney:coolant_bucket" }
+    }
+  },
+  "requirements": [["has_ice", "has_recipe"]],
+  "rewards": { "recipes": ["solar_chimney:coolant_bucket"] }
+}

@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "#c:brines",
+    {
+      "id": "#c:salt_water",
+      "required": false
+    },
+    {
+      "id": "mekanism:brine",
+      "required": false
+    },
+    {
+      "id": "mekanism:flowing_brine",
+      "required": false
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "item_tag": "solar_chimney:fuels/charcoal",
+  "minimum_tier": 1,
+  "burn_ticks": 200,
+  "fe_per_tick": 90,
+  "color": "#FF8F56",
+  "priority": -100
+}

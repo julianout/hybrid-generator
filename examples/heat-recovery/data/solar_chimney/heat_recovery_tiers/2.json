@@ -1,0 +1,6 @@
+{
+  "module": "minecraft:amethyst_shard",
+  "fe_per_tick": 44,
+  "heat_sources": "solar_chimney:heat_recovery_sources",
+  "color": "#C586E7"
+}

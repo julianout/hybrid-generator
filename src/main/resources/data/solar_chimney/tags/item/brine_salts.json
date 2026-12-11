@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "solar_chimney:brine_salt",
+    { "id": "#c:dusts/salt", "required": false }
+  ]
+}

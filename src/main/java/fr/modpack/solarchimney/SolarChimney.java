@@ -14,6 +14,7 @@ public final class SolarChimney {
         container.registerConfig(ModConfig.Type.SERVER, SolarConfig.SPEC);
         SolarConfig.registerListeners(modBus);
         ModContent.register(modBus);
+        modBus.addListener(GuideSync::register);
     }
 
     static ResourceLocation id(String path) {

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#solar_chimney:shafts",
+    "#solar_chimney:shaft_t2",
+    "#solar_chimney:shaft_t3",
+    "#solar_chimney:shaft_t4"
+  ]
+}

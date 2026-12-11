@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#solar_chimney:fuels/charcoal",
+    "#solar_chimney:fuels/coal_briquette",
+    "#solar_chimney:fuels/metallurgical_coke",
+    "#solar_chimney:fuels/dense_carbon",
+    "#solar_chimney:fuels/lava"
+  ]
+}

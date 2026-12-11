@@ -6,7 +6,7 @@
       "conditions": {
         "items": [
           {
-            "items": "solar_chimney:shaft"
+            "items": "#solar_chimney:shafts"
           }
         ]
       }

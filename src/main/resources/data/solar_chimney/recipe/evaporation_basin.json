@@ -1,0 +1,18 @@
+{
+  "neoforge:conditions": [{ "type": "neoforge:false" }],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "C C",
+    "CCC"
+  ],
+  "key": {
+    "C": {
+      "tag": "solar_chimney:recipe_ingredients/copper_ingot"
+    }
+  },
+  "result": {
+    "id": "solar_chimney:evaporation_basin",
+    "count": 1
+  }
+}
