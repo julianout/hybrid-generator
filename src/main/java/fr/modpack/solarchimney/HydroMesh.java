@@ -105,6 +105,17 @@ final class HydroMesh {
             if (normal.lengthSqr() > 0) faces.add(new Face(a, b, c, d, normal));
         }
 
+        // At a distance the thin parts use the double-sided front surface. Keep the
+        // outer wall of the rim so the turbine still has depth seen from the side.
+        HydroMesh buildDistant(boolean keepOuterWall) {
+            var visible = new ArrayList<Face>();
+            for (var face : faces) {
+                var n = face.normal();
+                if (n.z < -.999 || keepOuterWall && n.z == 0 && n.dot(face.a()) > 0) visible.add(face);
+            }
+            return new HydroMesh(visible);
+        }
+
         HydroMesh build() { return new HydroMesh(faces); }
     }
 }

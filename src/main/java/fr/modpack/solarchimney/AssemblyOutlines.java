@@ -37,7 +37,7 @@ final class AssemblyOutlines {
         }
         int mirrorsToPlan = StarterAssembly.plannedMirrorCount(menu.usesMirrors(), menu.collectors(), menu.minimumMirrors());
         var plan = menu.design() == StarterAssembly.Design.CANOPY
-            ? StarterAssembly.canopy(origin, menu.assemblyHeight(), menu.minimumMirrors() / 4)
+            ? StarterAssembly.canopy(origin, menu.assemblyHeight(), menu.minimumMirrors() / 4, menu.usesMirrors() ? 0 : menu.tier() - 1)
             : StarterAssembly.plan(origin, menu.output(), Math.max(1, menu.height()), mirrorsToPlan, menu.assemblyReach());
         current = new Projection(client.level, origin, plan);
         return true;

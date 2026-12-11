@@ -22,10 +22,11 @@ final class SolarStructure {
     }
 
     static Layout scan(ServerLevel level, BlockPos turbine, SolarConfig.Settings settings) {
-        return scan(level, turbine, settings, SolarData.forResources(level.getServer().getResourceManager()).tiers());
+        return scan(level, turbine, settings, SolarData.forResources(level.getServer().getResourceManager()).tiers(), null);
     }
 
-    static Layout scan(ServerLevel level, BlockPos turbine, SolarConfig.Settings settings, ShaftTiers tiers) {
+    static Layout scan(ServerLevel level, BlockPos turbine, SolarConfig.Settings settings, ShaftTiers tiers,
+                       @Nullable MirrorField.Sample previous) {
         if (!isLoaded(level, turbine, 0)) {
             return Layout.empty(Reason.CHUNKS_UNLOADED);
         }
@@ -59,7 +60,7 @@ final class SolarStructure {
         var turbineState = level.getBlockState(turbine);
         var output = turbineState.getOptionalValue(TurbineBlock.FACING).orElse(Direction.NORTH);
         var assembly = ConcentratorAssembly.scan(level, turbine, height, output);
-        var field = usesMirrors ? MirrorField.scan(level, turbine, settings.maxRadius(), assembly.formed()) : null;
+        var field = usesMirrors ? MirrorField.scan(level, turbine, settings.maxRadius(), assembly.formed(), previous) : null;
         var canopy = usesMirrors || assembly.requested() ? Canopy.EMPTY : scanCanopy(level, turbine, settings.maxRadius());
         int radius = field != null ? field.reach() : canopy.radius();
         int collectors = field != null ? field.mirrors() : 4 * radius * (radius + 1);

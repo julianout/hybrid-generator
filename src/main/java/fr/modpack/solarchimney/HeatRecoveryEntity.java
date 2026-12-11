@@ -95,6 +95,14 @@ final class HeatRecoveryEntity extends BlockEntity {
         return state == State.NO_DEMAND ? spent + remaining() : 0;
     }
 
+    record Reading(int production, int potential, State state) {}
+
+    Reading reading() {
+        int available = potential();
+        int produced = production();
+        return new Reading(produced, available, state == State.NO_DEMAND && produced > 0 ? State.RUNNING : state);
+    }
+
     int production() {
         if (level == null) return 0;
         long age = level.getGameTime() - budgetTick;
@@ -103,8 +111,7 @@ final class HeatRecoveryEntity extends BlockEntity {
     }
 
     State status() {
-        if (level instanceof ServerLevel server) prepare(server);
-        return state == State.NO_DEMAND && production() > 0 ? State.RUNNING : state;
+        return reading().state();
     }
 
     private boolean accepts(FluidStack fluid) {

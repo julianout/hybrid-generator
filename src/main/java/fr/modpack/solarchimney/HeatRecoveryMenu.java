@@ -21,6 +21,17 @@ final class HeatRecoveryMenu extends GeneratorMenu {
     private final ContainerLevelAccess access;
     @Nullable private final HeatRecoveryEntity recovery;
 
+    @Nullable private HeatRecoveryEntity.Reading snapshot;
+
+    @Override public void broadcastChanges() {
+        if (recovery != null) snapshot = recovery.reading();
+        try {
+            super.broadcastChanges();
+        } finally {
+            snapshot = null;
+        }
+    }
+
     HeatRecoveryMenu(int id, Inventory inventory) { this(id, inventory, null); }
 
     HeatRecoveryMenu(int id, Inventory inventory, @Nullable HeatRecoveryEntity recovery) {
@@ -61,8 +72,12 @@ final class HeatRecoveryMenu extends GeneratorMenu {
     HeatRecoveryEntity.State state() { return HeatRecoveryEntity.State.VALUES[data.get(10) & 0xFF]; }
     private int read(int index) { return data.get(index) & 0xFFFF | (data.get(index + 1) & 0xFFFF) << 16; }
 
-    private static ContainerData serverData(HeatRecoveryEntity recovery) {
+    private ContainerData serverData(HeatRecoveryEntity recovery) {
         return new ContainerData() {
+            private HeatRecoveryEntity.Reading reading() {
+                return snapshot == null ? recovery.reading() : snapshot;
+            }
+
             @Override public int get(int index) {
                 var settings = SolarConfig.settings();
                 return switch (index) {
@@ -71,12 +86,12 @@ final class HeatRecoveryMenu extends GeneratorMenu {
                     case 2 -> powerCardSlots();
                     case 3 -> recovery.upgrades().effects(settings, recovery.tier()).productionPercent() & 0xFFFF;
                     case 4 -> recovery.upgrades().effects(settings, recovery.tier()).productionPercent() >>> 16;
-                    case 5 -> recovery.production() & 0xFFFF;
-                    case 6 -> recovery.production() >>> 16;
-                    case 7 -> recovery.potential() & 0xFFFF;
-                    case 8 -> recovery.potential() >>> 16;
+                    case 5 -> reading().production() & 0xFFFF;
+                    case 6 -> reading().production() >>> 16;
+                    case 7 -> reading().potential() & 0xFFFF;
+                    case 8 -> reading().potential() >>> 16;
                     case 9 -> recovery.coolant().getFluidAmount();
-                    case 10 -> ((recovery.color() & 0xFF) << 8) | recovery.status().ordinal();
+                    case 10 -> ((recovery.color() & 0xFF) << 8) | reading().state().ordinal();
                     case 11 -> recovery.color() >>> 8;
                     case 12 -> (recovery.hasModuleSlot() ? 1 : 0) | (recovery.hasCoolant() ? 2 : 0);
                     case COOLANT_ID -> BuiltInRegistries.FLUID.getId(recovery.coolantFluid()) & 0xFFFF;

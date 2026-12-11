@@ -387,7 +387,7 @@ final class TurbineEntity extends BlockEntity {
         if (settings != configured || checkedAt == Long.MIN_VALUE || now < checkedAt
             || now >= nextStructureCheck || !SolarStructure.isLoaded(level, worldPosition, layout.radius())) {
             settings = configured;
-            layout = SolarStructure.scan(level, worldPosition, configured, configuredData.tiers());
+            layout = SolarStructure.scan(level, worldPosition, configured, configuredData.tiers(), layout.mirrorField());
             checkedAt = now;
             // Stagger periodic checks even when neighbouring turbines were loaded in the same tick.
             int interval = configured.rescanTicks();

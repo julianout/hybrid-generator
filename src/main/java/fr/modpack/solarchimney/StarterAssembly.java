@@ -79,9 +79,10 @@ final class StarterAssembly {
         return inspect(level, player, turbine, !status.usesMirrors() && status.height() > 0 ? Design.CANOPY : Design.MIRRORS);
     }
 
-    static List<Piece> canopy(BlockPos origin, int height, int radius) {
+    static List<Piece> canopy(BlockPos origin, int height, int radius, int upgraded) {
         var pieces = new ArrayList<Piece>();
-        for (int section = 1; section <= height; section++) {
+        // The structure scan already validated the ordered prefix, including datapack tiers.
+        for (int section = upgraded + 1; section <= height; section++) {
             pieces.add(new Piece(origin.above(section), Part.SHAFT, Part.SHAFT.state()));
         }
         for (int x = -radius; x <= radius; x++) {
@@ -103,7 +104,8 @@ final class StarterAssembly {
         int mirrorsToPlan = plannedMirrorCount(status.usesMirrors(), status.collectors(), minimumMirrors);
         var origin = turbine.getBlockPos();
         var front = turbine.getBlockState().getValue(TurbineBlock.FACING);
-        var planned = design == Design.CANOPY ? canopy(origin, settings.minHeight(), settings.minRadius())
+        var planned = design == Design.CANOPY ? canopy(origin, settings.minHeight(), settings.minRadius(),
+            status.usesMirrors() ? 0 : status.tier().number() - 1)
             : plan(origin, front, Math.min(height, settings.maxHeight()), mirrorsToPlan, settings.maxRadius() + 2);
         return inspectPieces(level, player, planned);
     }
@@ -220,7 +222,7 @@ final class StarterAssembly {
             return Result.FAILED;
         }
 
-        removeMaterials(player.getInventory(), report.required());
+        if (!player.getAbilities().instabuild) removeMaterials(player.getInventory(), report.required());
         StructurePlacement.notifyChanges(level, snapshots);
         turbine.invalidateStructure();
         player.getInventory().setChanged();
@@ -239,6 +241,7 @@ final class StarterAssembly {
     }
 
     private static Map<Part, Integer> missingFrom(Inventory inventory, Map<Part, Integer> required) {
+        if (inventory.player.getAbilities().instabuild) return Map.of();
         var missing = new EnumMap<Part, Integer>(Part.class);
         required.forEach((part, count) -> {
             int remaining = count;
