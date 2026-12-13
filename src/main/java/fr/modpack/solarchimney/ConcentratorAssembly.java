@@ -27,7 +27,7 @@ record ConcentratorAssembly(boolean requested, int layers, int missing, boolean 
             int gaps = 0;
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
-                    if (dx == 0 && dz == 0) {
+                    if (dx == 0 && dz == 0 || dx != 0 && dz != 0 && !SolarConfig.machines().corner(y)) {
                         continue;
                     }
                     var state = level.getBlockState(cell.set(turbine.getX() + dx, turbine.getY() + y, turbine.getZ() + dz));
@@ -52,7 +52,7 @@ record ConcentratorAssembly(boolean requested, int layers, int missing, boolean 
     private static boolean hasFoundationPiece(ServerLevel level, BlockPos turbine, BlockPos.MutableBlockPos cell) {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                if ((dx == 0 && dz == 0)
+                if ((dx == 0 && dz == 0) || dx != 0 && dz != 0 && !SolarConfig.machines().corner(0)
                     || !level.hasChunkAt(cell.set(turbine.getX() + dx, turbine.getY(), turbine.getZ() + dz))) {
                     continue;
                 }

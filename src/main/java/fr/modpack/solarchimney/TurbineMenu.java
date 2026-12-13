@@ -60,7 +60,8 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
     private static final int BUFFER_HIGH = BUFFER_LOW + 1;
     private static final int COOLING_ENABLED = BUFFER_HIGH + 1;
     private static final int COOLANT_AMOUNT = COOLING_ENABLED + 1;
-    private static final int COOLANT_HEAT = COOLANT_AMOUNT + 1;
+    private static final int COOLANT_HIGH = COOLANT_AMOUNT + 1;
+    private static final int COOLANT_HEAT = COOLANT_HIGH + 1;
     private static final int COOLANT_OUTPUT_PERCENT = COOLANT_HEAT + 1;
     private static final int COOLANT_ID_LOW = COOLANT_OUTPUT_PERCENT + 1;
     private static final int COOLANT_ID_HIGH = COOLANT_ID_LOW + 1;
@@ -74,10 +75,15 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
     private static final int EXTENSION = DELIVERED + 2;
     private static final int EXTENSION_COST = EXTENSION + 1;
     private static final int EXTENSION_MISSING = EXTENSION_COST + 1;
-    private static final int ASSEMBLY_MISSING = EXTENSION_MISSING + 1;
+    private static final int PLANNED_CLEAR = EXTENSION_MISSING + 1;
+    private static final int ASSEMBLY_MISSING = PLANNED_CLEAR + 1;
     private static final StarterAssembly.Part[] STARTER_PARTS = StarterAssembly.Part.values();
     private static final int ASSEMBLY_REQUIRED = ASSEMBLY_MISSING + STARTER_PARTS.length;
-    private static final int DATA_COUNT = ASSEMBLY_REQUIRED + STARTER_PARTS.length;
+    private static final int GENERATED = ASSEMBLY_REQUIRED + STARTER_PARTS.length;
+    private static final int DISCHARGED = GENERATED + 2;
+    private static final int EXTENSION_SHAFT = DISCHARGED + 2;
+    private static final int EXTENSION_SHAFT_MISSING = EXTENSION_SHAFT + 2;
+    private static final int DATA_COUNT = EXTENSION_SHAFT_MISSING + 1;
 
     private final ContainerData data;
     private final ContainerLevelAccess access;
@@ -227,7 +233,7 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
     }
 
     int coolantAmount() {
-        return data.get(COOLANT_AMOUNT);
+        return decode(COOLANT_AMOUNT, COOLANT_HIGH);
     }
 
     Fluid coolantFluid() {
@@ -278,6 +284,8 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
         return upgrades.total();
     }
 
+    @Override public GeneratorUpgrades upgrades() { return upgrades; }
+
     int storageCapacity() {
         return decode(UPGRADE_STORAGE_LOW, UPGRADE_STORAGE_HIGH);
     }
@@ -299,6 +307,8 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
         return data.get(HOUSING_MISSING);
     }
 
+    int plannedClearMirrors() { return data.get(PLANNED_CLEAR) - 1; }
+
     int minimumMirrors() {
         return Math.max(4, data.get(MINIMUM_MIRRORS));
     }
@@ -319,10 +329,16 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
     int assemblyHeight() { return Math.max(1, data.get(ASSEMBLY_HEIGHT)); }
     int assemblyPower() { return decode(ASSEMBLY_POWER, ASSEMBLY_POWER + 1); }
     int delivered() { return decode(DELIVERED, DELIVERED + 1); }
+    int generated() { return decode(GENERATED, GENERATED + 1); }
+    int discharged() { return decode(DISCHARGED, DISCHARGED + 1); }
     StarterAssembly.Design design() {
         return data.get(ASSEMBLY_DESIGN) == 1 ? StarterAssembly.Design.MIRRORS : StarterAssembly.Design.CANOPY;
     }
     StarterAssembly.Result extensionResult() { return StarterAssembly.Result.values()[data.get(EXTENSION)]; }
+    ItemStack extensionShaft() {
+        return new ItemStack(BuiltInRegistries.ITEM.byId(decode(EXTENSION_SHAFT, EXTENSION_SHAFT + 1)));
+    }
+    boolean extensionShaftMissing() { return data.get(EXTENSION_SHAFT_MISSING) != 0; }
     int extensionCost() { return data.get(EXTENSION_COST); }
     int extensionMissing() { return data.get(EXTENSION_MISSING); }
 
@@ -403,7 +419,7 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
         }
         // All fields sent in this update use the same production snapshot.
         broadcastSnapshot = new ProductionSnapshot(turbine.getStatus(), turbine.upgradeEffects(),
-            turbine.fuelInfo(), turbine.coolantTint());
+            turbine.fuelInfo(), turbine.coolantTint(), turbine.generatedFePerTick(), turbine.dischargedFePerTick());
         try {
             super.broadcastChanges();
         } finally {
@@ -458,6 +474,18 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
             @Override
             public int get(int index) {
                 var snapshot = broadcastSnapshot;
+                if (index >= EXTENSION_SHAFT) {
+                    var report = extensionReport(entity);
+                    if (index == EXTENSION_SHAFT_MISSING) return report.missing().getOrDefault(StarterAssembly.Part.SHAFT, 0);
+                    int id = BuiltInRegistries.ITEM.getId(StarterAssembly.material(StarterAssembly.Part.SHAFT, report.pieces()));
+                    return index == EXTENSION_SHAFT ? id & 0xFFFF : id >>> 16;
+                }
+                if (index >= GENERATED) {
+                    int rate = index >= DISCHARGED
+                        ? (snapshot == null ? entity.dischargedFePerTick() : snapshot.discharged())
+                        : (snapshot == null ? entity.generatedFePerTick() : snapshot.generated());
+                    return index == GENERATED || index == DISCHARGED ? rate & 0xFFFF : rate >>> 16;
+                }
                 if (index >= ASSEMBLY_DESIGN && index < ASSEMBLY_MISSING) {
                     var settings = SolarConfig.settings();
                     var status = snapshot == null ? entity.getStatus() : snapshot.status();
@@ -478,6 +506,7 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
                         case DELIVERED + 1 -> status.deliveredFePerTick() >>> 16;
                         case EXTENSION -> extensionReport(entity).result().ordinal();
                         case EXTENSION_COST -> extensionReport(entity).required().getOrDefault(StarterAssembly.Part.CASING, 0);
+                        case PLANNED_CLEAR -> assemblyReport(entity).clearMirrors() + 1;
                         case EXTENSION_MISSING -> extensionReport(entity).missing().getOrDefault(StarterAssembly.Part.CASING, 0);
                         default -> 0;
                     };
@@ -504,7 +533,8 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
                         case BUFFER_LOW -> entity.bufferedEnergy() & 0xFFFF;
                         case BUFFER_HIGH -> entity.bufferedEnergy() >>> 16;
                         case COOLING_ENABLED -> SolarConfig.settings().cooling().enabled() ? 1 : 0;
-                        case COOLANT_AMOUNT -> entity.cooling().coolant().getAmount();
+                        case COOLANT_AMOUNT -> entity.cooling().coolant().getAmount() & 0xFFFF;
+                        case COOLANT_HIGH -> entity.cooling().coolant().getAmount() >>> 16;
                         case COOLANT_HEAT -> entity.cooling().heat();
                         case COOLANT_OUTPUT_PERCENT -> entity.cooling().productionPercent(SolarConfig.settings().cooling());
                         case COOLANT_ID_LOW -> BuiltInRegistries.FLUID.getId(entity.cooling().coolant().getFluid()) & 0xFFFF;
@@ -563,5 +593,5 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
     }
 
     private record ProductionSnapshot(SolarStructure.Status status, UpgradeCards.Effects upgrades, @Nullable Fuels.Heat fuel,
-                                      int coolantTint) {}
+                                      int coolantTint, int generated, int discharged) {}
 }

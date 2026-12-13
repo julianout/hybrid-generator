@@ -3,13 +3,13 @@
   "display": {
     "gui": {
       "rotation": [
-        29,
-        155,
+        28,
+        151,
         0
       ],
       "translation": [
         0,
-        -0.25,
+        0,
         0
       ],
       "scale": [

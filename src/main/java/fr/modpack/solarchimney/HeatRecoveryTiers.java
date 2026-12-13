@@ -61,7 +61,7 @@ record HeatRecoveryTiers(List<Tier> tiers, Map<Item, Tier> modules) {
         static final Codec<Coolant> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             ResourceLocation.CODEC.fieldOf("fluid").forGetter(Coolant::fluid),
             Codec.intRange(1, 1_000_000).fieldOf("bonus_fe_per_tick").forGetter(Coolant::boost),
-            Codec.intRange(1, HeatRecoveryEntity.CAPACITY).fieldOf("mb_per_tick").forGetter(Coolant::amount)
+            Codec.intRange(1, Short.MAX_VALUE).fieldOf("mb_per_tick").forGetter(Coolant::amount)
         ).apply(instance, Coolant::new));
     }
 

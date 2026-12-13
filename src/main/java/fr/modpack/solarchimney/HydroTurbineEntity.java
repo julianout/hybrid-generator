@@ -10,6 +10,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -25,7 +26,8 @@ final class HydroTurbineEntity extends BlockEntity {
     private final IEnergyStorage output = new PowerOutput();
     private final GeneratorUpgrades upgrades = new GeneratorUpgrades(GeneratorUpgrades.Support.PRODUCTION, this::tier, this::setChanged);
     private final int checkPhase;
-    private List<List<HydroStructure.Cell>> plan = List.of();
+    private HydroStructure.Plan plan = new HydroStructure.Plan(0, List.of());
+    @Nullable private ResourceManager checkedResources;
     @Nullable private HydroTiers cachedTiers;
     @Nullable private Direction checkedFacing;
     @Nullable private Direction connectedFace;
@@ -33,7 +35,7 @@ final class HydroTurbineEntity extends BlockEntity {
     private long checkedAt = Long.MIN_VALUE;
     private long checkAgain;
     private long budgetTick = Long.MIN_VALUE;
-    private long waterPaidTick = Long.MIN_VALUE;
+    private int waterPaid;
     @Nullable private HydroIntakeEntity intake;
     private int waterRate;
     private int spent;
@@ -43,17 +45,15 @@ final class HydroTurbineEntity extends BlockEntity {
     private int color = HydroTiers.DEFAULT_COLOR;
     private int[] rotorColors = new int[0];
     private int power;
-    private HydroStructure.Flow channel = HydroStructure.Flow.INCOMPLETE;
     private HydroStructure.Flow flow = HydroStructure.Flow.INCOMPLETE;
     private final float[] oldAngles = new float[HydroTiers.LIMIT];
     private final float[] angles = new float[HydroTiers.LIMIT];
     private final float[] speeds = new float[HydroTiers.LIMIT];
-    private float oldFront;
-    private float oldTail;
-    private float front;
-    private float tail;
-    private float oldExit;
-    private float exit;
+    static final float FALL_PER_TICK = .62F;
+    static final int OUTLET_TICKS = 4;
+    // One bit per intake tick, most recent first. T12 needs 44 bits including outlet and interpolation.
+    private long waterHistory;
+    private boolean detailed = true;
     private HydroStructure.Discharge discharge = HydroStructure.Discharge.CONFINED;
 
     HydroTurbineEntity(BlockPos pos, BlockState state) {
@@ -69,6 +69,9 @@ final class HydroTurbineEntity extends BlockEntity {
     int color() { return color; }
     int rotorColor(int stage) { return stage <= rotorColors.length ? rotorColors[stage - 1] : color; }
     int power() { return power; }
+    net.minecraft.world.level.material.Fluid fluid() {
+        return intake == null || intake.isRemoved() ? net.minecraft.world.level.material.Fluids.EMPTY : intake.fluid();
+    }
     int waterAmount() { return intake == null || intake.isRemoved() ? 0 : intake.amount(); }
     int waterRate() { return waterRate; }
     int production() {
@@ -86,9 +89,10 @@ final class HydroTurbineEntity extends BlockEntity {
             prepare(server);
             if (tier > 0 && pos.equals(worldPosition.above(HydroTiers.head(tier)))
                 && server.getBlockEntity(pos) instanceof HydroIntakeEntity) return true;
-            int visibleLayers = Math.min(tier + 1, plan.size());
-            for (int i = 0; i < visibleLayers; i++) {
-                for (var cell : plan.get(i)) {
+            for (var section : plan.chunks()) {
+                if (section.pos().x != (pos.getX() >> 4) || section.pos().z != (pos.getZ() >> 4)) continue;
+                for (var cell : section.cells()) {
+                    if (cell.tier() > tier + 1) break;
                     if (cell.pos().equals(pos) && server.getBlockState(pos).is(cell.block())) return true;
                 }
             }
@@ -106,32 +110,25 @@ final class HydroTurbineEntity extends BlockEntity {
     }
 
     static void clientTick(Level level, BlockPos pos, BlockState state, HydroTurbineEntity turbine) {
+        if (turbine.tier == 0) return;
         boolean active = state.getValue(TurbineBlock.ACTIVE);
         int head = HydroTiers.head(turbine.tier);
-        float length = head - 1;
-        turbine.oldFront = turbine.front;
-        turbine.oldTail = turbine.tail;
-        if (active || turbine.front > turbine.tail) {
-            turbine.front = Math.min(length, turbine.front + .62F);
-            turbine.tail = active ? Math.max(0, turbine.tail - .62F) : Math.min(turbine.front, turbine.tail + .62F);
-        } else {
-            turbine.front = 0;
-            turbine.tail = 0;
-        }
+        int fallTicks = Mth.ceil((head - 1) / FALL_PER_TICK);
+        int duration = fallTicks + OUTLET_TICKS;
+        turbine.waterHistory = ((turbine.waterHistory << 1) | (active ? 1L : 0L)) & ((1L << (duration + 1)) - 1);
         float fullSpeed = turbine.fullSpeed();
         for (int stage = 1; stage <= turbine.tier; stage++) {
             int index = stage - 1;
             float depth = head - HydroTiers.head(stage) + .5F;
-            boolean wet = turbine.front >= depth && turbine.tail < depth;
+            boolean wet = (turbine.waterHistory & (1L << (Mth.ceil(depth / FALL_PER_TICK) - 1))) != 0;
             float next = Mth.lerp(wet ? .17F : .095F, turbine.speeds[index], wet ? fullSpeed : 0);
             turbine.speeds[index] = next < .04F ? 0 : next;
             turbine.oldAngles[index] = turbine.angles[index];
             turbine.angles[index] = (turbine.angles[index] + turbine.speeds[index]) % 360F;
         }
-        turbine.oldExit = turbine.exit;
-        turbine.exit = Mth.clamp(turbine.exit + (length > 0 && turbine.front >= length && turbine.tail < length ? .24F : -.20F), 0, 1);
-        if (turbine.exit > 0) turbine.discharge = HydroStructure.discharge(level, pos, turbine.facing());
-        if (turbine.exit > .82F && level.random.nextFloat() < .18F + .44F * turbine.exit) {
+        if ((turbine.waterHistory >>> (fallTicks - 1)) == 0) return;
+        turbine.discharge = HydroStructure.discharge(level, pos, turbine.facing());
+        if ((turbine.waterHistory & (1L << (duration - 1))) != 0 && level.random.nextFloat() < .62F) {
             var face = turbine.facing();
             var sideways = face.getClockWise();
             var exit = pos.above().relative(face, HydroStructure.OUTLET_LENGTH);
@@ -158,10 +155,11 @@ final class HydroTurbineEntity extends BlockEntity {
     }
 
     private float fullSpeed() { return Math.min(11, 5.4F + tier * .85F); }
-    float load(int stage) { return speeds[stage - 1] / fullSpeed(); }
-    float waterFront(float tick) { return Mth.lerp(tick, oldFront, front); }
-    float waterTail(float tick) { return Mth.lerp(tick, oldTail, tail); }
-    float waterExit(float tick) { return Mth.lerp(tick, oldExit, exit); }
+    float load(int stage) { return Mth.clamp(speeds[stage - 1] / fullSpeed(), 0, 1); }
+    long waterHistory() { return waterHistory; }
+    boolean detailed(double distanceSqr) {
+        return detailed = distanceSqr < (detailed ? 26 * 26 : 22 * 22);
+    }
     HydroStructure.Discharge discharge() { return discharge; }
 
     private void prepare(ServerLevel level) {
@@ -170,40 +168,46 @@ final class HydroTurbineEntity extends BlockEntity {
         if (newTick) {
             previousDelivery = budgetTick == now - 1 ? delivered : 0;
             budgetTick = now;
+            waterPaid = 0;
             spent = 0;
             delivered = 0;
         }
         var face = facing();
-        boolean checkStructure = checkedFacing != face || now < checkedAt || now >= checkAgain || checkedAt == Long.MIN_VALUE;
-        if (!newTick && !checkStructure) return;
-        int formed = tier;
+        var resources = level.getServer().getResourceManager();
+        // Datapack reloads replace the manager; don't let the scheduled scan keep old tiers live.
+        boolean checkStructure = checkedResources != resources || checkedFacing != face
+            || now < checkedAt || now >= checkAgain || checkedAt == Long.MIN_VALUE;
         boolean definitionsChanged = false;
         if (checkStructure) {
-            var tiers = HydroStructure.tiers(level);
+            var tiers = SolarData.forResources(resources).hydroTiers();
             definitionsChanged = tiers != cachedTiers;
             if (checkedFacing != face || definitionsChanged) {
-                plan = tiers.stages().stream().map(stage -> HydroStructure.parts(worldPosition, face, stage)).toList();
+                plan = HydroStructure.plan(worldPosition, face, tiers);
                 cachedTiers = tiers;
                 checkedFacing = face;
             }
+            checkedResources = resources;
             checkedAt = now;
             checkAgain = now + Math.floorMod(checkPhase - Math.floorMod(now, CHECK_INTERVAL) - 1, CHECK_INTERVAL) + 1;
-            formed = HydroStructure.formedTier(level, worldPosition, plan);
-            channel = formed == 0 ? HydroStructure.Flow.INCOMPLETE
-                : HydroStructure.flow(level, worldPosition, face, tiers.get(formed));
         }
+        var result = HydroStructure.inspect(level, worldPosition, plan);
+        int formed = result.tier();
         var stage = formed == 0 ? null : cachedTiers.get(formed);
         intake = formed != 0 && level.getBlockEntity(worldPosition.above(HydroTiers.head(formed))) instanceof HydroIntakeEntity found
-            ? found : null;
+            && !found.isRemoved() ? found : null;
         waterRate = stage == null ? 0 : stage.water();
-        flow = channel;
-        if (stage != null && level.hasNeighborSignal(worldPosition)) flow = HydroStructure.Flow.REDSTONE;
-        else if (flow == HydroStructure.Flow.RUNNING) {
-            if (intake == null) flow = HydroStructure.Flow.NO_SOURCE;
-            else if (waterPaidTick != now && intake.amount() < waterRate) flow = HydroStructure.Flow.NO_WATER;
+        var previousFlow = flow;
+        flow = result.flow();
+        if (stage != null) {
+            if (level.hasNeighborSignal(worldPosition)) flow = HydroStructure.Flow.REDSTONE;
+            else if (intake == null) flow = HydroStructure.Flow.NO_SOURCE;
+            else if (flow == HydroStructure.Flow.RUNNING && (intake.amount() + waterPaid < waterRate || (waterPaid < waterRate && !intake.usable()))) {
+                flow = HydroStructure.Flow.NO_WATER;
+            }
         }
         boolean active = flow == HydroStructure.Flow.RUNNING;
         power = active ? upgrades.effects(SolarConfig.settings(), formed).boost(stage.power()) : 0;
+        if (!newTick && !checkStructure && tier == formed && previousFlow == flow) return;
         int tint = stage == null ? HydroTiers.DEFAULT_COLOR : stage.color();
         var state = getBlockState();
         if (tier != formed || definitionsChanged || state.getValue(TurbineBlock.ACTIVE) != active) {
@@ -224,9 +228,9 @@ final class HydroTurbineEntity extends BlockEntity {
 
     private boolean payWater() {
         if (intake == null || intake.isRemoved()) return false;
-        if (waterPaidTick == budgetTick) return true;
-        if (!intake.consume(waterRate)) return false;
-        waterPaidTick = budgetTick;
+        if (waterPaid >= waterRate) return true;
+        if (!intake.consume(waterRate - waterPaid)) return false;
+        waterPaid = waterRate;
         return true;
     }
 
@@ -280,11 +284,13 @@ final class HydroTurbineEntity extends BlockEntity {
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
         int updatedTier = Math.clamp(tag.getInt("Tier"), 0, HydroTiers.LIMIT);
         if (tier != updatedTier) {
-            front = oldFront = 0;
-            tail = oldTail = 0;
-            exit = oldExit = 0;
+            waterHistory = 0;
+            for (int i = updatedTier; i < tier; i++) {
+                speeds[i] = oldAngles[i] = angles[i] = 0;
+            }
         }
         tier = updatedTier;
+        for (int i = 0; i < tier; i++) speeds[i] = Math.min(speeds[i], fullSpeed());
         color = tag.getInt("Color") & 0xFFFFFF;
         var colors = tag.getIntArray("RotorColors");
         rotorColors = colors.length == tier ? colors : new int[0];

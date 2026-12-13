@@ -95,12 +95,12 @@ final class UpgradeCards {
 
     @Nullable
     static Effects effects(ItemStack stack, SolarConfig.Settings settings, int tier) {
-        if (!stack.is(ModContent.UPGRADE_CARD.get())) {
+        if (settings.maxUpgradeCards() == 0 || !stack.is(ModContent.UPGRADE_CARD.get())) {
             return null;
         }
         String id = variant(stack);
         if (id.isEmpty()) {
-            return settings.productionCardEnabled() && tier >= settings.productionCardMinimumTier()
+            return settings.productionCardEnabled() && settings.upgradeBonusPerCard() > 0 && tier >= settings.productionCardMinimumTier()
                 ? new Effects(settings.upgradeBonusPerCard(), 0, 0) : null;
         }
         var card = settings.upgradeCards().get(id);
@@ -165,6 +165,10 @@ final class UpgradeCards {
 
     record Definition(String id, String name, @Nullable ResourceLocation ingredient, boolean ingredientTag, Effects effects,
                       boolean enabled, int minimumTier, Icon icon, int color) {
+        Definition {
+            enabled = enabled && !effects.equals(Effects.NONE);
+        }
+
         boolean matches(ItemStack stack) {
             if (ingredient == null) {
                 return false;

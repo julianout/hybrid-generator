@@ -6,7 +6,7 @@
       "conditions": {
         "items": [
           {
-            "tag": "solar_chimney:recipe_ingredients/saline_algae"
+            "items": "#solar_chimney:recipe_ingredients/saline_algae"
           }
         ]
       }

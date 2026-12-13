@@ -10,7 +10,6 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
-import org.jetbrains.annotations.Nullable;
 
 final class TurbineCooling {
     static final int TANK_CAPACITY = 8_000;
@@ -24,10 +23,12 @@ final class TurbineCooling {
     private int heat;
     private int coolantRemainder;
     private Fluid remainderFluid = Fluids.EMPTY;
+    private int pendingGeneration;
+    private int pendingTier;
 
     TurbineCooling(Runnable changed, Predicate<FluidStack> coolantValidator) {
         this.changed = changed;
-        tank = new FluidTank(TANK_CAPACITY, coolantValidator) {
+        tank = new MachineTank(() -> SolarConfig.machines().solar(), coolantValidator) {
             @Override
             protected void onContentsChanged() {
                 changed.run();
@@ -47,7 +48,17 @@ final class TurbineCooling {
         return heat;
     }
 
-    void tick(int generated, SolarConfig.Cooling config, @Nullable Coolants.Definition definition) {
+    // Only energy actually generated counts, including charging but excluding output reservations.
+    void recordGeneration(int amount, int tier) {
+        pendingGeneration += amount;
+        pendingTier = tier;
+        changed.run();
+    }
+
+    int tick(SolarConfig.Cooling config, Coolants coolants) {
+        int generated = pendingGeneration;
+        var definition = generated > 0 ? coolants.find(coolant(), pendingTier) : null;
+        pendingGeneration = 0;
         int previousHeat = heat;
         int previousRemainder = coolantRemainder;
         var previousFluid = remainderFluid;
@@ -71,9 +82,10 @@ final class TurbineCooling {
             boolean cooled = needed == 0 || tank.drain(needed, IFluidHandler.FluidAction.EXECUTE).getAmount() == needed;
             heat = cooled ? Math.max(0, heat - definition.coolingPerTick()) : Math.min(MAX_HEAT, heat + DRY_HEAT_PER_TICK);
         }
-        if (heat != previousHeat || coolantRemainder != previousRemainder || remainderFluid != previousFluid) {
+        if (generated > 0 || heat != previousHeat || coolantRemainder != previousRemainder || remainderFluid != previousFluid) {
             changed.run();
         }
+        return generated;
     }
 
     int productionPercent(SolarConfig.Cooling config) {
@@ -88,6 +100,10 @@ final class TurbineCooling {
         if (heat > 0) {
             saved.putInt("Heat", heat);
         }
+        if (pendingGeneration > 0) {
+            saved.putInt("PendingGeneration", pendingGeneration);
+            saved.putInt("PendingTier", pendingTier);
+        }
         if (coolantRemainder > 0) {
             saved.putInt("CoolantRemainder", coolantRemainder);
             saved.putString("RemainderFluid", BuiltInRegistries.FLUID.getKey(remainderFluid).toString());
@@ -97,10 +113,9 @@ final class TurbineCooling {
 
     void load(HolderLookup.Provider registries, CompoundTag saved) {
         tank.readFromNBT(registries, saved);
-        if (tank.getFluidAmount() > TANK_CAPACITY) {
-            tank.setFluid(tank.getFluid().copyWithAmount(TANK_CAPACITY));
-        }
         heat = Math.clamp(saved.getInt("Heat"), 0, MAX_HEAT);
+        pendingGeneration = Math.max(0, saved.getInt("PendingGeneration"));
+        pendingTier = Math.clamp(saved.getInt("PendingTier"), 1, SolarConfig.SHAFT_LIMIT + 1);
         var retainedFluid = ResourceLocation.tryParse(saved.getString("RemainderFluid"));
         if (retainedFluid != null && saved.contains("RemainderFluid")) {
             coolantRemainder = Math.max(0, saved.getInt("CoolantRemainder"));

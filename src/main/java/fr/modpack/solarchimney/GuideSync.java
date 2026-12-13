@@ -1,6 +1,8 @@
 package fr.modpack.solarchimney;
 
 import java.util.List;
+import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
@@ -30,6 +32,12 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
     private static volatile List<TagKey<Block>> clientShafts = List.of();
     private static volatile List<FuelProfile> clientFuels = List.of();
 
+    private static volatile Set<ResourceLocation> clientRunners = Set.of();
+
+    static boolean isClientRunner(BlockState state) {
+        return !clientRunners.isEmpty() && clientRunners.contains(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+    }
+
     @Override
     public Type<GuideSync> type() {
         return TYPE;
@@ -53,6 +61,7 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
     static void clearClient() {
         clientShafts = List.of();
         fromServer = null;
+        clientRunners = Set.of();
         clientFuels = List.of();
     }
 
@@ -62,6 +71,7 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
 
     static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("1").optional()
+            .playToClient(Runners.TYPE, Runners.CODEC, (payload, context) -> clientRunners = Set.copyOf(payload.blocks()))
             .playToClient(TYPE, CODEC, (payload, context) -> receiveGuide(payload))
             .playToClient(FuelProfiles.TYPE, FuelProfiles.CODEC, (payload, context) -> clientFuels = payload.entries());
     }
@@ -69,7 +79,8 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
     @SubscribeEvent
     static void sendGuide(OnDatapackSyncEvent event) {
         var players = event.getRelevantPlayers()
-            .filter(player -> player.connection.hasChannel(TYPE) || player.connection.hasChannel(FuelProfiles.TYPE)).toList();
+            .filter(player -> player.connection.hasChannel(TYPE) || player.connection.hasChannel(FuelProfiles.TYPE)
+                || player.connection.hasChannel(Runners.TYPE)).toList();
         if (players.isEmpty()) {
             return;
         }
@@ -77,7 +88,12 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
         var data = SolarData.forResources(event.getPlayerList().getServer().getResourceManager());
         var plans = new GuideSync(settings.minHeight(), settings.maxHeight(), settings.minRadius(), settings.maxRadius(), data.tiers().guideStages());
         var fuels = new FuelProfiles(data.fuels().entries().stream().map(FuelProfile::from).toList());
+        var runners = new Runners(data.hydroTiers().stages().stream()
+            .map(stage -> BuiltInRegistries.BLOCK.getKey(stage.runner())).distinct().toList());
         for (var player : players) {
+            if (player.connection.hasChannel(Runners.TYPE)) {
+                PacketDistributor.sendToPlayer(player, runners);
+            }
             if (player.connection.hasChannel(TYPE)) {
                 PacketDistributor.sendToPlayer(player, plans);
             }
@@ -85,6 +101,15 @@ record GuideSync(int minHeight, int maxHeight, int minRadius, int maxRadius, Lis
                 PacketDistributor.sendToPlayer(player, fuels);
             }
         }
+    }
+
+    // Optional standalone payload keeps the guide wire format compatible with older clients.
+    private record Runners(List<ResourceLocation> blocks) implements CustomPacketPayload {
+        private static final Type<Runners> TYPE = new Type<>(SolarChimney.id("hydro_runners"));
+        private static final StreamCodec<RegistryFriendlyByteBuf, Runners> CODEC = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list(HydroTiers.LIMIT)), Runners::blocks, Runners::new);
+
+        @Override public Type<Runners> type() { return TYPE; }
     }
 
     record FuelProfile(ResourceLocation id, ResourceLocation itemTag, int tier, int duration, int output) {

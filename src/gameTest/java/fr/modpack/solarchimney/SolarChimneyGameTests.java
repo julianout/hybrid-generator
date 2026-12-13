@@ -248,7 +248,16 @@ public final class SolarChimneyGameTests {
         for (var piece : StarterAssembly.plan(pos, Direction.NORTH, 2, 4, 6)) {
             level.setBlockAndUpdate(piece.pos(), piece.state());
         }
+        var left = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.west(), Direction.WEST);
+        var right = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.east(), Direction.EAST);
+        test.assertTrue(left != null && right != null && left.insertItem(0, new ItemStack(Items.CHARCOAL), true).isEmpty(),
+            "Both lateral fuel inputs must be available on the T1 base");
+        var tooHot = new ItemStack(Items.LAVA_BUCKET);
+        test.assertTrue(!left.isItemValid(0, tooHot) && left.insertItem(0, tooHot, true).is(Items.LAVA_BUCKET)
+            && right.insertItem(0, tooHot, false).is(Items.LAVA_BUCKET) && right.getStackInSlot(0).isEmpty(),
+            "Both simulation and execution must reject T2 fuel before the shaft upgrade");
         test.setBlock(TURBINE.above(2), ModContent.SHAFT_T2.get());
+        test.assertTrue(right.insertItem(0, tooHot, true).isEmpty(), "The same pipe must accept lava after the upgrade");
         var inlet = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.north().above(), Direction.NORTH);
         var outlet = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.north(), Direction.DOWN);
         var energy = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos.north(), Direction.NORTH);
@@ -598,6 +607,61 @@ public final class SolarChimneyGameTests {
         test.succeed();
     }
 
+    @GameTest(template = "test_space", batch = "hydro_upgrade")
+    public static void upgradeMovesIntakeAndRollsBackWater(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(TURBINE);
+        test.setBlock(TURBINE, ModContent.HYDRO_TURBINE.get());
+        buildDam(test, pos, 1);
+        fillHydroIntake(level, pos, 1, 7341);
+        var player = FakePlayerFactory.getMinecraft(level);
+        var inventory = player.getInventory();
+        inventory.clearContent();
+        var tiers = HydroStructure.tiers(level);
+        var turbine = (HydroTurbineEntity) level.getBlockEntity(pos);
+        var previousPosition = player.position();
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 1.5);
+        try {
+            for (int tier = 2; tier <= 3; tier++) {
+                var old = pos.above(HydroTiers.head(tier - 1));
+                var next = pos.above(HydroTiers.head(tier));
+                level.setBlockAndUpdate(next, Blocks.STONE.defaultBlockState());
+                test.assertTrue(HydroStructure.assembly(level, pos, Direction.NORTH, tiers, tier).state()
+                    == HydroStructure.Assembly.BLOCKED, "Cannot overwrite a blocked roof");
+                level.removeBlock(next, false);
+                var report = HydroStructure.assembly(level, pos, Direction.NORTH, tiers, tier);
+                var oldPipe = BlockCapabilityCache.create(Capabilities.FluidHandler.BLOCK, level, old, Direction.UP);
+                var newPipe = BlockCapabilityCache.create(Capabilities.FluidHandler.BLOCK, level, next, Direction.UP);
+                test.assertTrue(oldPipe.getCapability().getFluidInTank(0).getAmount() == 7341 && newPipe.getCapability() == null,
+                    "Before upgrading, the old pipe must see the tank and the future pipe must see none");
+                turbine.energy().extractEnergy(1, true);
+                var menu = new HydroMenu(0, inventory, turbine, pos);
+                int slot = 0;
+                for (var entry : report.needed().entrySet()) inventory.setItem(slot++, new ItemStack(entry.getKey(), entry.getValue()));
+                protectedBuild = next;
+                test.assertTrue(!HydroStructure.assemble(level, player, report) && level.isEmptyBlock(next)
+                    && level.getBlockEntity(old) instanceof HydroIntakeEntity original && original.amount() == 7341
+                    && report.missing().stream().allMatch(cell -> level.isEmptyBlock(cell.pos()))
+                    && report.needed().entrySet().stream().allMatch(e -> HydroStructure.count(player, e.getKey()) == e.getValue()),
+                    "Protection must restore the tank and all building materials");
+                protectedBuild = null;
+                test.assertTrue(oldPipe.getCapability() != null && newPipe.getCapability() == null,
+                    "A canceled upgrade must restore the old capability and leave the future port empty");
+                test.assertTrue(menu.clickMenuButton(player, HydroMenu.ASSEMBLE) && level.isEmptyBlock(old)
+                    && level.getBlockEntity(next) instanceof HydroIntakeEntity moved && moved.amount() == 7341
+                    && inventory.isEmpty(), "The real menu action must move one inlet and all fluid to T" + tier);
+                var contents = newPipe.getCapability().getFluidInTank(0);
+                test.assertTrue(oldPipe.getCapability() == null && contents.getFluid() == Fluids.WATER
+                    && contents.getAmount() == 7341, "Cached pipe capabilities must follow the moved intake");
+            }
+        } finally {
+            protectedBuild = null;
+            player.setPos(previousPosition.x, previousPosition.y, previousPosition.z);
+            inventory.clearContent();
+        }
+        test.succeed();
+    }
+
     private static void buildDam(GameTestHelper test, BlockPos pos, int tier) {
         var level = test.getLevel();
         var stage = HydroStructure.tiers(level).get(tier);
@@ -652,6 +716,50 @@ public final class SolarChimneyGameTests {
         }
     }
 
+    @GameTest(template = "test_space", batch = "solar_floor_menu", skyAccess = true)
+    public static void menuBuildsCompleteSolarFloorsInSurvival(GameTestHelper test) {
+        var level = test.getLevel();
+        clearNoon(level);
+        test.setBlock(TURBINE, ModContent.TURBINE.get());
+        var producer = turbine(test);
+        var origin = producer.getBlockPos();
+        var player = FakePlayerFactory.getMinecraft(level);
+        var old = player.position();
+        var inv = player.getInventory();
+        inv.clearContent();
+        try {
+            player.setPos(Vec3.atCenterOf(origin.north(2)));
+            var menu = new TurbineMenu(1, inv, producer);
+            test.assertTrue(menu.clickMenuButton(player, TurbineMenu.SWITCH_DESIGN_BUTTON)
+                && menu.design() == StarterAssembly.Design.MIRRORS, "Select the mirror design before assembly");
+            var report = StarterAssembly.inspect(level, player, producer, StarterAssembly.Design.MIRRORS);
+            report.required().forEach((part, count) -> inv.add(new ItemStack(part.item(), count)));
+            test.assertTrue(menu.clickMenuButton(player, TurbineMenu.ASSEMBLE_BUTTON)
+                && producer.getStatus().housingIntact() && inv.isEmpty(), "Starter via the actual menu");
+            var shafts = List.of(ModContent.SHAFT_T2.get(), ModContent.SHAFT_T3.get(), ModContent.SHAFT_T4.get());
+            for (int i = 0; i < shafts.size(); i++) {
+                int tier = i + 2;
+                var floor = origin.above(tier);
+                inv.add(new ItemStack(shafts.get(i)));
+                inv.add(new ItemStack(ModContent.CONCENTRATOR_CASING.get(), 7));
+                menu.clickMenuButton(player, TurbineMenu.PREPARE_EXTENSION_BUTTON);
+                test.assertTrue(level.isEmptyBlock(floor) && level.isEmptyBlock(floor.west())
+                    && inv.countItem(ModContent.CONCENTRATOR_CASING.get().asItem()) == 7
+                    && inv.countItem(shafts.get(i).asItem()) == 1, "Missing casing must leave everything intact");
+                inv.add(new ItemStack(ModContent.CONCENTRATOR_CASING.get()));
+                test.assertTrue(menu.clickMenuButton(player, TurbineMenu.PREPARE_EXTENSION_BUTTON), "Click accepted");
+                var status = producer.getStatus();
+                test.assertTrue(status.tier().number() == tier && status.assembly().layers() == tier + 1
+                    && status.housingIntact() && status.potentialFePerTick() > 0 && inv.isEmpty()
+                    && level.getBlockState(floor).is(shafts.get(i)), "Complete floor and exact cost T" + tier);
+            }
+            test.succeed();
+        } finally {
+            inv.clearContent();
+            player.setPos(old);
+        }
+    }
+
     @GameTest(template = "test_space", batch = "solar_extension", skyAccess = true)
     public static void concentratorCanPrepareTheNextFloorWhileRunning(GameTestHelper test) {
         var level = test.getLevel();
@@ -668,13 +776,26 @@ public final class SolarChimneyGameTests {
                 "The mirror concentrator must be assembled first");
             int before = producer.getStatus().potentialFePerTick();
             inventory.add(new ItemStack(ModContent.CONCENTRATOR_CASING.get(), 8));
+            test.assertTrue(StarterAssembly.assembleExtension(level, player, producer) == StarterAssembly.Result.MISSING
+                && level.isEmptyBlock(producer.getBlockPos().above(2).east()) && before > 0,
+                "Never place an empty ring when the shaft is missing");
+            inventory.add(new ItemStack(ModContent.SHAFT_T2.get()));
             test.assertTrue(StarterAssembly.assembleExtension(level, player, producer) == StarterAssembly.Result.COMPLETE
-                && producer.getStatus().potentialFePerTick() == before && before > 0,
-                "Preinstalling the ring must preserve existing generation");
-            test.setBlock(TURBINE.above(2), ModContent.SHAFT_T2.get());
-            producer.invalidateStructure();
-            test.assertTrue(producer.getStatus().tier().number() == 2 && producer.getStatus().potentialFePerTick() > before,
-                "Installing T2 in the prepared ring must upgrade without an incomplete housing");
+                && producer.getStatus().tier().number() == 2 && producer.getStatus().potentialFePerTick() > before
+                && producer.getStatus().housingIntact() && inventory.isEmpty(), "T2 must consume eight casings and its shaft");
+            var floor = producer.getBlockPos().above(3);
+            for (var pos : BlockPos.betweenClosed(floor.offset(-1, 0, -1), floor.offset(1, 0, 1))) {
+                if (!pos.equals(floor)) level.setBlockAndUpdate(pos, ModContent.CONCENTRATOR_CASING.get().defaultBlockState());
+            }
+            inventory.add(new ItemStack(ModContent.SHAFT_T3.get()));
+            test.assertTrue(StarterAssembly.assembleExtension(level, player, producer) == StarterAssembly.Result.COMPLETE
+                && producer.getStatus().tier().number() == 3 && inventory.isEmpty(), "Reuse legacy empty rings");
+            inventory.add(new ItemStack(ModContent.SHAFT_T4.get()));
+            inventory.add(new ItemStack(ModContent.CONCENTRATOR_CASING.get(), 8));
+            level.setBlockAndUpdate(floor.above(), Blocks.STONE.defaultBlockState());
+            test.assertTrue(StarterAssembly.assembleExtension(level, player, producer) == StarterAssembly.Result.BLOCKED
+                && level.isEmptyBlock(floor.above().east()) && level.getBlockState(floor.above()).is(Blocks.STONE),
+                "A blocked centre must prevent the whole extension");
             test.succeed();
         } finally {
             inventory.clearContent();
@@ -1279,8 +1400,15 @@ public final class SolarChimneyGameTests {
             "A bucket of water must fit in the cooling tank");
         test.assertTrue(output.extractEnergy(1, false) == 1, "The hot turbine must still be able to produce energy");
 
+        var midTickRestore = new TurbineEntity(test.absolutePos(TURBINE), turbine.getBlockState());
+        midTickRestore.loadAdditional(turbine.saveWithoutMetadata(level.registryAccess()), level.registryAccess());
+        midTickRestore.setLevel(level);
         test.runAfterDelay(1, () -> {
             turbine.getStatus();
+            midTickRestore.getStatus();
+            test.assertTrue(midTickRestore.cooling().heat() == turbine.cooling().heat()
+                && midTickRestore.cooling().coolant().getAmount() == 999,
+                "Saving between extraction and cooling must not lose the last generation or charge twice");
             test.assertTrue(turbine.cooling().heat() < TurbineCooling.MAX_HEAT && hatch.getFluidInTank(0).getAmount() == 999,
                 "Real generation must consume the accumulated millibucket and cool the turbine");
             test.assertTrue(output.extractEnergy(Integer.MAX_VALUE, true) > 0, "Cables must still be able to simulate output");

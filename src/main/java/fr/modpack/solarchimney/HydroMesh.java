@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 /** Small prebuilt meshes for the exposed hydroelectric mechanics. Z is the depth into the housing. */
 final class HydroMesh {
@@ -20,19 +21,23 @@ final class HydroMesh {
         float u1 = sprite.getU(0.80F);
         float v0 = sprite.getV(0.20F);
         float v1 = sprite.getV(0.80F);
+        var position = new Vector3f();
+        var normal = new Vector3f();
         for (var face : faces) {
-            vertex(output, pose, face.a(), face.normal(), color, light, overlay, u0, v1);
-            vertex(output, pose, face.b(), face.normal(), color, light, overlay, u0, v0);
-            vertex(output, pose, face.c(), face.normal(), color, light, overlay, u1, v0);
-            vertex(output, pose, face.d(), face.normal(), color, light, overlay, u1, v1);
+            var n = face.normal();
+            pose.transformNormal((float) n.x, (float) n.y, (float) n.z, normal);
+            vertex(output, pose, face.a(), position, normal, color, light, overlay, u0, v1);
+            vertex(output, pose, face.b(), position, normal, color, light, overlay, u0, v0);
+            vertex(output, pose, face.c(), position, normal, color, light, overlay, u1, v0);
+            vertex(output, pose, face.d(), position, normal, color, light, overlay, u1, v1);
         }
     }
 
-    private static void vertex(VertexConsumer out, PoseStack.Pose pose, Vec3 point, Vec3 normal, int rgb,
-                               int light, int overlay, float u, float v) {
-        out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z).setColor(0xFF000000 | rgb)
-            .setUv(u, v).setOverlay(overlay).setLight(light)
-            .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
+    private static void vertex(VertexConsumer out, PoseStack.Pose pose, Vec3 point, Vector3f position, Vector3f normal,
+                               int rgb, int light, int overlay, float u, float v) {
+        pose.pose().transformPosition((float) point.x, (float) point.y, (float) point.z, position);
+        out.addVertex(position.x, position.y, position.z, 0xFF000000 | rgb, u, v, overlay, light,
+            normal.x, normal.y, normal.z);
     }
 
     private record Face(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal) {}
@@ -57,7 +62,8 @@ final class HydroMesh {
                 outline[start] = outline[start + 3] = root;
                 outline[start + 1] = outline[start + 2] = outer;
             }
-            return profile(outline, hole, front, back, 0);
+            // Centre the first tooth on +X so the two wheels can share a pitch reference.
+            return profile(outline, hole, front, back, -1.5 * Math.TAU / outline.length);
         }
 
         private Builder profile(double[] outer, double inner, double front, double back, double turn) {
@@ -114,6 +120,11 @@ final class HydroMesh {
                 if (n.z < -.999 || keepOuterWall && n.z == 0 && n.dot(face.a()) > 0) visible.add(face);
             }
             return new HydroMesh(visible);
+        }
+
+        // Parts mounted flush on the housing never expose their rear faces.
+        HydroMesh buildMounted() {
+            return new HydroMesh(faces.stream().filter(face -> face.normal().z < .999).toList());
         }
 
         HydroMesh build() { return new HydroMesh(faces); }

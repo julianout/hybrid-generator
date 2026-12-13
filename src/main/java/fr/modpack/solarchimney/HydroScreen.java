@@ -27,7 +27,6 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
     private static final int WATER = 0xFF3B8EAA;
     private static final int FOAM = 0xFFB4E9EF;
     private static final int WARNING = 0xFFFFC77D;
-    private static final int MATERIAL_Y = 97;
     private static final int MATERIAL_SIZE = 23;
 
     private Button assemble;
@@ -35,27 +34,31 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
     private NumberFormat numbers;
     private boolean help;
     private GeneratorCardPanel cards;
+    private GeneratorLayout layout;
 
     HydroScreen(HydroMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = 192;
-        imageHeight = 240;
         inventoryLabelX = 15;
-        inventoryLabelY = HydroMenu.INVENTORY_Y - 11;
     }
 
     @Override
     protected void init() {
+        layout = GeneratorLayout.forHeight(height);
+        imageWidth = layout.width();
+        imageHeight = layout.height();
         super.init();
+        topPos = GeneratorLayout.top(height, imageHeight);
+        menu.positionInventory(GeneratorMenu.INVENTORY_X, layout.inventoryY());
         numbers = NumberFormat.getIntegerInstance(Locale.forLanguageTag(minecraft.getLanguageManager().getSelected().replace('_', '-')));
-        cards = new GeneratorCardPanel(menu, leftPos, topPos, 12, 124, 168, this::addRenderableWidget, () -> {
+        cards = new GeneratorCardPanel(menu, leftPos, topPos, layout.cardsX(), layout.cardsY(), layout.cardsWidth(), this::addRenderableWidget, () -> {
             quickCraftSlots.clear();
             isQuickCrafting = false;
         });
-        assemble = addRenderableWidget(new PanelButton(leftPos + 97, topPos + 99, 82, 17, text("build", menu.target()), button -> {
+        assemble = addRenderableWidget(new PanelButton(leftPos + (layout.compact() ? 202 : 97),
+            topPos + (layout.compact() ? 123 : 99), 82, 17, text("build", menu.target()), button -> {
             if (minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, HydroMenu.ASSEMBLE);
         }));
-        helpButton = addRenderableWidget(new PanelButton(leftPos + 164, topPos + 7, 16, 15, Component.literal("?"), button -> {
+        helpButton = addRenderableWidget(new PanelButton(leftPos + layout.helpX(), topPos + 7, 16, 15, Component.literal("?"), button -> {
             help = !help;
             updateButtons();
         }));
@@ -85,13 +88,13 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        renderTooltip(graphics, mouseX, mouseY);
+        if (!cards.inactiveTooltip(graphics, font, mouseX, mouseY, leftPos, topPos)) renderTooltip(graphics, mouseX, mouseY);
         cards.tooltip(graphics, font, mouseX, mouseY, leftPos, topPos);
         if (help || !menu.getCarried().isEmpty()) return;
 
         int x = mouseX - leftPos;
         int y = mouseY - topPos;
-        if (assemble.visible && y >= MATERIAL_Y && y < MATERIAL_Y + MATERIAL_SIZE) {
+        if (assemble.visible && y >= materialY() && y < materialY() + MATERIAL_SIZE) {
             for (int i = 0; i < HydroMenu.MAX_MATERIALS; i++) {
                 int start = materialX(i);
                 var stack = menu.material(i);
@@ -104,12 +107,13 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
                 }
             }
         }
-        if (x >= 13 && x < 179 && y >= 28 && y < 93) {
+        y = layout.displayY(y);
+        if (x >= 13 && x < 179 && y >= 29 && y < 93) {
             var status = menu.flow() == HydroStructure.Flow.RUNNING && menu.production() == 0
                 ? Component.translatable("screen.solar_chimney.no_energy_demand") : text(menu.flow().name().toLowerCase(Locale.ROOT));
             graphics.renderComponentTooltip(font, java.util.List.of(status,
                 Component.translatable("screen.solar_chimney.max_production", numbers.format(menu.power())),
-                text("water_buffer", numbers.format(menu.waterAmount()), numbers.format(HydroIntakeEntity.CAPACITY)),
+                text("water_buffer", menu.fluidName(), numbers.format(menu.waterAmount()), numbers.format(SolarConfig.machines().hydro())),
                 text("water_rate", numbers.format(menu.waterRate()))), mouseX, mouseY);
         }
     }
@@ -123,7 +127,9 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
         graphics.fill(2, 2, imageWidth - 2, imageHeight - 2, PANEL);
         graphics.hLine(2, imageWidth - 3, 2, HIGHLIGHT);
         graphics.hLine(2, imageWidth - 3, imageHeight - 3, RECESS);
-        graphics.hLine(12, 179, 24, RECESS);
+        if (!layout.compact()) graphics.hLine(12, 179, 24, RECESS);
+        pose.pushPose();
+        layout.moveDisplay(pose);
         graphics.fill(12, 28, 180, help ? 117 : 94, FRAME);
         graphics.fill(13, 29, 179, help ? 116 : 93, DISPLAY);
         if (!help) {
@@ -131,13 +137,15 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
             var level = minecraft.level;
             float time = (level == null ? 0 : level.getGameTime() % 3_600) + partialTick;
             drawSchematic(graphics, menu.flow(), time);
-            if (assemble.visible) {
-                for (int i = 0; i < HydroMenu.MAX_MATERIALS; i++) {
-                    if (menu.material(i).isEmpty()) continue;
-                    int x = materialX(i);
-                    graphics.fill(x, MATERIAL_Y, x + MATERIAL_SIZE, MATERIAL_Y + MATERIAL_SIZE, RECESS);
-                    graphics.fill(x + 1, MATERIAL_Y + 1, x + MATERIAL_SIZE - 1, MATERIAL_Y + MATERIAL_SIZE - 1, 0xFFD8D8D8);
-                }
+        }
+        pose.popPose();
+        if (assemble.visible) {
+            for (int i = 0; i < HydroMenu.MAX_MATERIALS; i++) {
+                if (menu.material(i).isEmpty()) continue;
+                int x = materialX(i);
+                int y = materialY();
+                graphics.fill(x, y, x + MATERIAL_SIZE, y + MATERIAL_SIZE, RECESS);
+                graphics.fill(x + 1, y + 1, x + MATERIAL_SIZE - 1, y + MATERIAL_SIZE - 1, 0xFFD8D8D8);
             }
         }
         cards.background(graphics);
@@ -153,9 +161,38 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(font, font.plainSubstrByWidth(title.getString(), 144), 13, 11, TEXT, false);
-        graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, MUTED, false);
+        layout.drawTitle(graphics, font, title, TEXT);
+        if (!layout.compact() || !layout.shortPanel() && !help) {
+            graphics.drawString(font, playerInventoryTitle, inventoryLabelX, layout.inventoryY() - 11, MUTED, false);
+        }
         cards.labels(graphics, font);
+        graphics.pose().pushPose();
+        layout.moveDisplay(graphics.pose());
+        drawDisplay(graphics);
+        graphics.pose().popPose();
+        if (!assemble.visible) return;
+        if (menu.assembly() == HydroStructure.Assembly.BLOCKED) {
+            graphics.drawWordWrap(font, text("build_blocked"), materialX(0), layout.compact() ? 143 : 101, layout.compact() ? 94 : 78, 0xFF733C1E);
+        }
+        for (int i = 0; i < HydroMenu.MAX_MATERIALS; i++) {
+            var stack = menu.material(i);
+            if (stack.isEmpty()) continue;
+            int x = materialX(i);
+            int y = materialY();
+            int missing = menu.missing(i);
+            graphics.renderItem(stack, x + 3, y + 2);
+            String count = Integer.toString(missing == 0 ? stack.getCount() : -missing);
+            int countX = x + MATERIAL_SIZE - 2 - font.width(count);
+            // The dark badge keeps the missing count legible over light item sprites.
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 200);
+            graphics.fill(countX - 2, y + 13, x + MATERIAL_SIZE, y + 23, missing == 0 ? 0xFF485259 : 0xFF7E362A);
+            graphics.drawString(font, count, countX, y + 14, DISPLAY_TEXT, false);
+            graphics.pose().popPose();
+        }
+    }
+
+    private void drawDisplay(GuiGraphics graphics) {
         if (help) {
             graphics.drawString(font, text("help"), 17, 36, DISPLAY_TEXT, false);
             drawGuideLine(graphics, 52, "guide_water");
@@ -178,25 +215,6 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
             graphics.drawWordWrap(font, text("indicator_" + flow.name().toLowerCase(Locale.ROOT)), 77, 74, 98, WARNING);
         } else if (menu.production() == 0) {
             graphics.drawWordWrap(font, Component.translatable("screen.solar_chimney.no_energy_demand"), 77, 74, 98, DISPLAY_MUTED);
-        }
-        if (!assemble.visible) return;
-        if (menu.assembly() == HydroStructure.Assembly.BLOCKED) {
-            graphics.drawWordWrap(font, text("build_blocked"), 15, 101, 78, 0xFF733C1E);
-        }
-        for (int i = 0; i < HydroMenu.MAX_MATERIALS; i++) {
-            var stack = menu.material(i);
-            if (stack.isEmpty()) continue;
-            int x = materialX(i);
-            int missing = menu.missing(i);
-            graphics.renderItem(stack, x + 3, MATERIAL_Y + 2);
-            String count = Integer.toString(missing == 0 ? stack.getCount() : -missing);
-            int countX = x + MATERIAL_SIZE - 2 - font.width(count);
-            // The dark badge keeps the missing count legible over light item sprites.
-            graphics.pose().pushPose();
-            graphics.pose().translate(0, 0, 200);
-            graphics.fill(countX - 2, 110, x + MATERIAL_SIZE, 120, missing == 0 ? 0xFF485259 : 0xFF7E362A);
-            graphics.drawString(font, count, countX, 111, DISPLAY_TEXT, false);
-            graphics.pose().popPose();
         }
     }
 
@@ -273,8 +291,12 @@ final class HydroScreen extends AbstractContainerScreen<HydroMenu> {
         return color == 0 ? FOAM : 0xFF000000 | color;
     }
 
-    private static int materialX(int index) {
-        return 14 + 26 * index;
+    private int materialX(int index) {
+        return (layout.compact() ? 205 : 14) + 26 * index;
+    }
+
+    private int materialY() {
+        return layout.compact() ? 93 : 97;
     }
 
     private static Component text(String key, Object... args) {

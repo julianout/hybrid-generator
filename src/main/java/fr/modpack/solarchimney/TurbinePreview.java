@@ -39,7 +39,8 @@ final class TurbinePreview implements AutoCloseable {
             return;
         }
         int housing = menu.housingLayers();
-        int heightInBlocks = Math.max(menu.height() + 1, housing);
+        boolean roof = housing >= 2 && client.level.isEmptyBlock(origin.above(housing));
+        float heightInBlocks = Math.max(menu.height() + 1, housing + (roof ? SolarRoofFan.HEIGHT : 0F));
         float widthInBlocks = 3.13F * Mth.SQRT_OF_TWO;
         float angle = pitch * Mth.DEG_TO_RAD;
         float scale = Math.min((width - 20F) / widthInBlocks,
@@ -63,8 +64,9 @@ final class TurbinePreview implements AutoCloseable {
             if (housing >= 2) {
                 float tick = client.level.getGameTime() % 3_600 + partialTick;
                 ConcentratorHousingRenderer.render(pose, buffers, menu.output(), housing, turbine.rotorAngle(partialTick),
-                    turbine.rotorActivity(partialTick), menu.tierColor(),
-                    tick, OverlayTexture.NO_OVERLAY, (face, y) -> LightTexture.FULL_BRIGHT);
+                    turbine.rotorActivity(partialTick), turbine.lensIntensity(), roof,
+                    menu.tier(), menu.tierColor(),
+                    tick, OverlayTexture.NO_OVERLAY, null, (face, y) -> LightTexture.FULL_BRIGHT);
                 var front = menu.output().getNormal();
                 drawBlock(pose, buffers, client.level.getBlockState(origin.relative(menu.output())), front.getX(), 0, front.getZ());
             }

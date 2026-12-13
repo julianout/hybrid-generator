@@ -253,6 +253,17 @@ final class ModContent {
             return turbine == null ? null : turbine.fuelPort(side);
         }, SERVICE_HATCH.get());
         event.registerBlock(Capabilities.ItemHandler.BLOCK, (level, pos, state, entity, side) -> {
+            // The outward faces of the two base grilles leave all four lenses unobstructed.
+            for (var outward : Direction.Plane.HORIZONTAL) {
+                if (side != null && side != outward) continue;
+                var center = pos.relative(outward.getOpposite());
+                if (level.hasChunkAt(center) && level.getBlockState(center).is(TURBINE.get())
+                    && level.getBlockEntity(center) instanceof TurbineEntity turbine
+                    && turbine.getBlockState().getValue(TurbineBlock.FACING).getAxis() != outward.getAxis()) {
+                    return turbine.fuelPort(outward);
+                }
+            }
+            // Keep the original fitting above the hatch for existing installations.
             var hatchPos = pos.below();
             var hatch = level.getBlockState(hatchPos);
             if (!hatch.is(SERVICE_HATCH.get())) return null;

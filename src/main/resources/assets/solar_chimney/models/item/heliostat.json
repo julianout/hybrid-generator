@@ -1,3 +1,22 @@
 {
-  "parent": "solar_chimney:block/heliostat"
+  "parent": "solar_chimney:block/heliostat",
+  "display": {
+    "gui": {
+      "rotation": [
+        28,
+        136,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.526,
+        0.526,
+        0.526
+      ]
+    }
+  }
 }

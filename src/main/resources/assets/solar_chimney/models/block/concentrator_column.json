@@ -1,109 +1,75 @@
 {
   "parent": "minecraft:block/block",
+  "ambientocclusion": false,
   "textures": {
-    "particle": "solar_chimney:block/beam_steel",
-    "beam": "solar_chimney:block/beam_steel",
-    "steel": "solar_chimney:block/bolted_steel",
-    "iron": "solar_chimney:block/cast_iron",
-    "mirror": "solar_chimney:block/silver_reflector",
-    "aperture": "solar_chimney:block/receiver_aperture",
-    "footing": "solar_chimney:block/housing_footing",
-    "plating": "solar_chimney:block/housing_plating",
-    "collector": "solar_chimney:block/housing_aperture",
-    "column": "solar_chimney:block/housing_column",
-    "copper": "solar_chimney:block/copper",
-    "brass": "solar_chimney:block/rotor",
-    "dark": "solar_chimney:block/receiver_recess"
+    "particle": "solar_chimney:block/basalt",
+    "solar_duct": "solar_chimney:block/solar_duct",
+    "steel": "solar_chimney:block/steel",
+    "basalt": "solar_chimney:block/basalt",
+    "roof_bridge": "solar_chimney:block/roof_bridge"
   },
   "elements": [
     {
       "from": [
         0,
         0,
-        -0.45
+        0
       ],
       "to": [
         16,
         16,
-        2
+        3.55
       ],
       "faces": {
-        "down": {
+        "north": {
+          "texture": "#solar_duct",
           "uv": [
             0,
             0,
             16,
             16
-          ],
-          "texture": "#column"
+          ]
         },
         "up": {
+          "texture": "#steel",
           "uv": [
             0,
             0,
             16,
             16
-          ],
-          "texture": "#column"
+          ]
         },
-        "north": {
+        "down": {
+          "texture": "#basalt",
           "uv": [
             0,
             0,
             16,
             16
-          ],
-          "texture": "#column"
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#column"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#column"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#column"
+          ]
         }
       }
     },
     {
       "from": [
         0,
-        15,
+        15.6,
         0
       ],
       "to": [
         16,
-        16.35,
+        15.78,
         16
       ],
       "faces": {
         "up": {
+          "texture": "#roof_bridge",
           "uv": [
             0,
             0,
             16,
             16
-          ],
-          "texture": "#steel"
+          ]
         }
       }
     }
