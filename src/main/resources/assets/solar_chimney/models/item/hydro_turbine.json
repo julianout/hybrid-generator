@@ -1,3 +1,22 @@
 {
-  "parent": "solar_chimney:block/hydro_turbine"
+  "parent": "solar_chimney:block/hydro_turbine",
+  "display": {
+    "gui": {
+      "rotation": [
+        28,
+        -25,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.555,
+        0.555,
+        0.555
+      ]
+    }
+  }
 }

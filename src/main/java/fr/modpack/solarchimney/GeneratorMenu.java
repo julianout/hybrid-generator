@@ -28,11 +28,7 @@ abstract class GeneratorMenu extends AbstractContainerMenu implements GeneratorU
             this::maxUpgradeCards, this::activeCards, this::tier, () -> {}) : installed;
         inventoryStart = slots.size();
         for (int index = 0; index < PLAYER_SLOTS; index++) {
-            boolean hotbar = index >= MAIN_SLOTS;
-            int playerSlot = hotbar ? index - MAIN_SLOTS : index + 9;
-            int x = INVENTORY_X + index % 9 * 18;
-            int y = INVENTORY_Y + (hotbar ? 58 : index / 9 * 18);
-            addSlot(new Slot(inventory, playerSlot, x, y));
+            addSlot(inventorySlot(inventory, index, INVENTORY_X, INVENTORY_Y));
         }
         upgradeStart = slots.size();
         for (int index = 0; index < UpgradeCards.SLOT_COUNT; index++) {
@@ -44,6 +40,22 @@ abstract class GeneratorMenu extends AbstractContainerMenu implements GeneratorU
     abstract int tier();
     abstract int activeCards();
 
+    private static Slot inventorySlot(Inventory inventory, int index, int left, int top) {
+        boolean hotbar = index >= MAIN_SLOTS;
+        int playerSlot = hotbar ? index - MAIN_SLOTS : index + 9;
+        return new Slot(inventory, playerSlot, left + index % 9 * 18, top + (hotbar ? 58 : index / 9 * 18));
+    }
+
+    final void positionInventory(int left, int top) {
+        var inventory = (Inventory) slots.get(inventoryStart).container;
+        for (int index = 0; index < PLAYER_SLOTS; index++) {
+            var slot = inventorySlot(inventory, index, left, top);
+            slot.index = inventoryStart + index;
+            slots.set(slot.index, slot);
+        }
+    }
+
+    @Override public final GeneratorUpgrades upgrades() { return upgrades; }
     @Override public final int installedCards() { return upgrades.total(); }
     @Override public final List<Integer> visibleUpgradeSlots() { return upgrades.visibleSlots(activeCards()); }
 

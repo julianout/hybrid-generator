@@ -1,10 +1,12 @@
 package fr.modpack.solarchimney;
 
+import java.math.BigInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -46,8 +48,10 @@ final class HeatRecoveryEntity extends BlockEntity {
     private int base;
     private int bonusCap;
     private int spent;
-    private int remainder;
-    private int divisor;
+    // Fraction of a millibucket already used. Card changes can introduce coprime
+    // bonus caps, so the exact denominator can exceed a long in custom packs.
+    private BigInteger remainder = BigInteger.ZERO;
+    private BigInteger divisor = BigInteger.ONE;
     private int completed;
     private boolean pushing;
     private State state = State.NO_SOURCE;
@@ -129,7 +133,11 @@ final class HeatRecoveryEntity extends BlockEntity {
         return definitions;
     }
 
-    private @Nullable HeatRecoveryTiers.Tier tierData() {
+    @Nullable HeatRecoveryTiers configuredTiers() {
+        return level instanceof ServerLevel server ? tiers(server) : null;
+    }
+
+    @Nullable HeatRecoveryTiers.Tier tierData() {
         if (!(level instanceof ServerLevel server)) return null;
         var installed = module.getStackInSlot(0);
         return installed.isEmpty() || installed.is(HeatRecoveryBlock.MODULES) ? tiers(server).forModule(installed) : null;
@@ -147,10 +155,6 @@ final class HeatRecoveryEntity extends BlockEntity {
         var top = server.getBlockState(vent);
         if (!top.getFluidState().isEmpty() || !top.getCollisionShape(server, vent).isEmpty()) return State.VENT_BLOCKED;
         return State.NO_DEMAND;
-    }
-
-    private int remainderAt(int denominator) {
-        return divisor == 0 || denominator == 0 ? 0 : (int) ((long) remainder * denominator / divisor);
     }
 
     private void prepare(ServerLevel server) {
@@ -184,12 +188,23 @@ final class HeatRecoveryEntity extends BlockEntity {
     private void consumeBonus(int before, int accepted) {
         int addedBonus = Math.max(0, before + accepted - base) - Math.max(0, before - base);
         if (addedBonus <= 0 || tickCoolant == null || bonusCap <= 0) return;
-        long usage = remainderAt(bonusCap) + (long) addedBonus * tickCoolant.amount();
+        long usage = (long) addedBonus * tickCoolant.amount();
         int amount = (int) (usage / bonusCap);
-        remainder = (int) (usage % bonusCap);
-        divisor = bonusCap;
-        if (amount > 0) coolant.drain(amount, FluidTank.FluidAction.EXECUTE);
-        setChanged();
+        // Full-load transfers cost an integer amount and leave any prior debt unchanged.
+        if (usage % bonusCap != 0) {
+            var cap = BigInteger.valueOf(bonusCap);
+            var sum = remainder.multiply(cap).add(divisor.multiply(BigInteger.valueOf(usage % bonusCap)));
+            var denominator = divisor.multiply(cap);
+            if (sum.compareTo(denominator) >= 0) {
+                amount++;
+                sum = sum.subtract(denominator);
+            }
+            var gcd = sum.gcd(denominator);
+            remainder = sum.divide(gcd);
+            divisor = denominator.divide(gcd);
+        }
+        // A successful drain already marks the block entity dirty via CoolantTank.
+        if (amount == 0 || coolant.drain(amount, FluidTank.FluidAction.EXECUTE).isEmpty()) setChanged();
     }
 
     private int remaining() {
@@ -197,8 +212,16 @@ final class HeatRecoveryEntity extends BlockEntity {
         int extra = 0;
         if (bonusCap > 0 && tickCoolant != null && !coolant.isEmpty() && accepts(coolant.getFluid())) {
             int alreadyUsed = Math.max(0, spent - base);
-            long supported = ((long) coolant.getFluidAmount() * bonusCap - remainderAt(bonusCap)) / tickCoolant.amount();
-            extra = (int) Math.max(0, Math.min(bonusCap - alreadyUsed, supported));
+            int available = coolant.getFluidAmount();
+            int cost = tickCoolant.amount();
+            extra = Math.max(0, bonusCap - alreadyUsed);
+            if (available <= cost) {
+                // Floor only the final FE offer. Never round the saved mB debt to the new cap.
+                int supported = remainder.signum() == 0 ? (int) ((long) available * bonusCap / cost)
+                    : divisor.multiply(BigInteger.valueOf(available)).subtract(remainder)
+                        .multiply(BigInteger.valueOf(bonusCap)).divide(divisor.multiply(BigInteger.valueOf(cost))).intValueExact();
+                extra = Math.min(extra, supported);
+            }
         }
         return Math.max(0, base - spent) + extra;
     }
@@ -247,9 +270,14 @@ final class HeatRecoveryEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.put("Module", module.serializeNBT(registries));
         tag.put("Coolant", coolant.writeToNBT(registries, new CompoundTag()));
-        if (remainder != 0) {
-            tag.putInt("CoolantRemainder", remainder);
-            tag.putInt("CoolantDivisor", divisor);
+        if (remainder.signum() != 0) {
+            if (divisor.bitLength() <= 31) {
+                tag.putInt("CoolantRemainder", remainder.intValueExact());
+                tag.putInt("CoolantDivisor", divisor.intValueExact());
+            } else {
+                tag.putByteArray("CoolantRemainder", remainder.toByteArray());
+                tag.putByteArray("CoolantDivisor", divisor.toByteArray());
+            }
         }
         upgrades.save(tag, registries);
     }
@@ -258,9 +286,13 @@ final class HeatRecoveryEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         if (tag.contains("Module")) module.deserializeNBT(registries, tag.getCompound("Module"));
         coolant.readFromNBT(registries, tag.getCompound("Coolant"));
-        divisor = Math.max(0, tag.getInt("CoolantDivisor"));
-        remainder = Math.clamp(tag.getInt("CoolantRemainder"), 0, Math.max(0, divisor - 1));
+        divisor = readFractionPart(tag, "CoolantDivisor").max(BigInteger.ONE);
+        remainder = readFractionPart(tag, "CoolantRemainder").max(BigInteger.ZERO).min(divisor.subtract(BigInteger.ONE));
         upgrades.load(tag, registries);
+    }
+
+    private static BigInteger readFractionPart(CompoundTag tag, String key) {
+        return tag.contains(key, Tag.TAG_BYTE_ARRAY) ? new BigInteger(1, tag.getByteArray(key)) : BigInteger.valueOf(tag.getInt(key));
     }
 
     @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
@@ -290,8 +322,8 @@ final class HeatRecoveryEntity extends BlockEntity {
         static final State[] VALUES = values();
     }
 
-    private final class CoolantTank extends FluidTank {
-        private CoolantTank() { super(CAPACITY, HeatRecoveryEntity.this::accepts); }
+    private final class CoolantTank extends MachineTank {
+        private CoolantTank() { super(() -> SolarConfig.machines().heat(), HeatRecoveryEntity.this::accepts); }
 
         @Override protected void onContentsChanged() { setChanged(); }
 

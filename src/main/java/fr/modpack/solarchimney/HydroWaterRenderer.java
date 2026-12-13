@@ -28,19 +28,41 @@ final class HydroWaterRenderer {
 
     static void render(HydroTurbineEntity turbine, TextureAtlasSprite texture, TextureAtlasSprite foam, float tick,
                        PoseStack.Pose pose, MultiBufferSource buffers, int ambientLight, int overlay, long gameTime, boolean detailed) {
-        float front = turbine.waterFront(tick);
-        float tail = turbine.waterTail(tick);
-        float outlet = turbine.waterExit(tick);
-        if (front - tail < .001F && outlet < .001F) return;
+        long history = turbine.waterHistory();
+        if (history == 0) return;
         var out = buffers.getBuffer(WATER);
         int light = LightTexture.pack(Math.max(8, LightTexture.block(ambientLight)), LightTexture.sky(ambientLight));
         float scroll = ((gameTime % 1200) + tick) / 8;
         float head = HydroTiers.head(turbine.tier());
+        float fallTime = (head - 1) / HydroTurbineEntity.FALL_PER_TICK;
+        // Each run of active intake ticks travels intact, through both the shaft and the outlet.
+        while (history != 0) {
+            int first = Long.numberOfTrailingZeros(history);
+            int end = first + Long.numberOfTrailingZeros(~(history >>> first));
+            history &= -1L << end;
+            float youngest = Math.max(0, first - 1 + tick);
+            float oldest = end - 1 + tick;
+            if (youngest < fallTime) {
+                float tail = youngest * HydroTurbineEntity.FALL_PER_TICK;
+                float front = Math.min(head - 1, oldest * HydroTurbineEntity.FALL_PER_TICK);
+                renderColumn(out, pose, texture, foam, head, tail, front, scroll, light, overlay, detailed);
+            }
+            if (oldest > fallTime) {
+                float tail = Math.max(0, (youngest - fallTime) / HydroTurbineEntity.OUTLET_TICKS);
+                float front = Math.min(1, (oldest - fallTime) / HydroTurbineEntity.OUTLET_TICKS);
+                if (front > tail + .001F) {
+                    renderDischarge(out, pose, texture, foam, turbine.discharge(), tail, front, scroll, light, overlay, detailed);
+                }
+            }
+        }
+    }
 
+    private static void renderColumn(VertexConsumer out, PoseStack.Pose pose, TextureAtlasSprite texture,
+                                     TextureAtlasSprite foam, float head, float tail, float front,
+                                     float scroll, int light, int overlay, boolean detailed) {
         for (float depth = tail; depth < front - .001F;) {
-            // The animated atlas sprite still flows on a single distant quad per face.
-            float start = detailed ? fraction(depth - scroll) : 0;
-            float length = detailed ? Math.min(front - depth, 1 - start) : front - depth;
+            float start = fraction(depth - scroll);
+            float length = Math.min(front - depth, 1 - start);
             if (length < .001F) {
                 depth += .001F;
                 continue;
@@ -48,7 +70,7 @@ final class HydroWaterRenderer {
             float top = head - depth;
             float bottom = top - length;
             float v0 = texture.getV(start);
-            float v1 = texture.getV(detailed ? start + length : 1);
+            float v1 = texture.getV(start + length);
             wall(out, pose, -HALF_WIDTH, -SIDE, HALF_WIDTH, -SIDE, bottom, top, CURTAIN,
                 0, -1, texture, v0, v1, light, overlay);
             wall(out, pose, HALF_WIDTH, SIDE, -HALF_WIDTH, SIDE, bottom, top, CURTAIN,
@@ -70,22 +92,19 @@ final class HydroWaterRenderer {
                     0, -1, foam, foam.getV(.2F), foam.getV(.8F), light, overlay);
             }
         }
-
-        if (outlet > .001F) {
-            renderDischarge(out, pose, texture, foam, turbine.discharge(), outlet, scroll, light, overlay, detailed);
-        }
     }
 
     private static void renderDischarge(VertexConsumer out, PoseStack.Pose pose, TextureAtlasSprite texture,
-                                        TextureAtlasSprite foam, HydroStructure.Discharge discharge, float outlet,
+                                        TextureAtlasSprite foam, HydroStructure.Discharge discharge, float tail, float front,
                                         float scroll, int light, int overlay, boolean detailed) {
-        float distance = (discharge == HydroStructure.Discharge.CONFINED ? CHANNEL : LIP + SPILL) * outlet;
-        var near = profile(0, discharge, scroll);
-        for (float travel = 0; travel < distance - .001F;) {
-            float start = detailed ? fraction(travel - scroll * 1.8F) : 0;
-            // Keep the lip and two segments for the falling jet at a distance.
-            float step = travel < LIP ? LIP - travel : SPILL * .5F;
-            float length = Math.min(distance - travel, detailed ? Math.min(.23F, 1 - start) : step);
+        float path = discharge == HydroStructure.Discharge.CONFINED ? CHANNEL : LIP + SPILL;
+        float from = path * tail;
+        float distance = path * front;
+        var near = profile(from, discharge, scroll);
+        for (float travel = from; travel < distance - .001F;) {
+            float start = fraction(travel - scroll * 1.8F);
+            float step = detailed ? .23F : travel < LIP ? LIP - travel : SPILL * .5F;
+            float length = Math.min(distance - travel, Math.min(step, 1 - start));
             if (length < .001F) {
                 travel += .001F;
                 continue;
@@ -93,7 +112,7 @@ final class HydroWaterRenderer {
             travel += length;
             var far = profile(travel, discharge, scroll);
             float v0 = texture.getV(start);
-            float v1 = texture.getV(detailed ? start + length : 1);
+            float v1 = texture.getV(start + length);
             for (int side = -1; side <= 1; side += 2) {
                 float seam = texture.getU(.5F);
                 float rim = texture.getU(.5F + .40F * side);
@@ -115,6 +134,7 @@ final class HydroWaterRenderer {
         for (int lane = -1; lane <= 1; lane++) {
             float start = fraction(scroll * 1.6F + lane * .31F);
             for (float travel = start; travel < distance - .04F; travel += .87F) {
+                if (travel < from) continue;
                 var a = profile(travel, discharge, scroll);
                 var b = profile(Math.min(distance, travel + .17F), discharge, scroll);
                 float x = lane * .105F;

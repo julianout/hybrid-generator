@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -30,7 +32,7 @@ final class StarterAssembly {
         for (int y = 0; y <= height; y++) {
             for (int x = -1; x <= 1; x++) {
                 for (int z = -1; z <= 1; z++) {
-                    if (x != 0 || z != 0) {
+                    if (Math.abs(x) + Math.abs(z) == 1 || x != 0 && z != 0 && SolarConfig.machines().corner(y)) {
                         var pos = origin.offset(x, y, z);
                         var role = pos.equals(hatch) ? Part.HATCH : Part.CASING;
                         var state = role == Part.HATCH ? role.state().setValue(TurbineBlock.FACING, front) : role.state();
@@ -41,7 +43,7 @@ final class StarterAssembly {
         }
 
         int remaining = mirrorCount;
-        int firstReach = Math.min(4, maximumReach);
+        int firstReach = mirrorReach(mirrorCount, maximumReach);
         for (int reach = firstReach; reach <= maximumReach && remaining > 0; reach++) {
             for (int lane = 0; lane < 2 * reach - 1 && remaining > 0; lane++) {
                 int across = lane % 2 == 0 ? (lane + 1) / 2 : -(lane + 1) / 2;
@@ -60,6 +62,12 @@ final class StarterAssembly {
             }
         }
         return pieces;
+    }
+
+    private static int mirrorReach(int mirrorCount, int maximumReach) {
+        // A ring holds 4 * (2 * reach - 1) mirrors. Use one ring for the entire starter
+        // so that no inner row of gantries can intercept an outer mirror's reflection.
+        return Math.min(maximumReach, Math.max(4, Math.ceilDiv(mirrorCount + 4, 8)));
     }
 
     static int plannedMirrorCount(boolean usesMirrors, int collectors, int minimumMirrors) {
@@ -107,20 +115,57 @@ final class StarterAssembly {
         var planned = design == Design.CANOPY ? canopy(origin, settings.minHeight(), settings.minRadius(),
             status.usesMirrors() ? 0 : status.tier().number() - 1)
             : plan(origin, front, Math.min(height, settings.maxHeight()), mirrorsToPlan, settings.maxRadius() + 2);
-        return inspectPieces(level, player, planned);
+        var report = inspectPieces(level, player, planned);
+        if (design != Design.MIRRORS || mirrorsToPlan == 0
+            || report.result() != Result.READY && report.result() != Result.MISSING) return report;
+        int reach = mirrorReach(mirrorsToPlan, settings.maxRadius() + 2);
+        if (!SolarStructure.isLoaded(level, origin, reach)) {
+            return new Report(report.pieces(), report.required(), report.missing(), Result.UNLOADED, null);
+        }
+        var check = MirrorField.checkPlan(level, turbine, planned, reach);
+        return new Report(report.pieces(), report.required(), report.missing(),
+            check.blocked() == null ? report.result() : Result.BLOCKED, check.blocked(), check.clear());
     }
 
     static Report inspectExtension(ServerLevel level, ServerPlayer player, TurbineEntity turbine) {
         var status = turbine.getStatus();
         if (!status.housingIntact() || status.height() >= SolarConfig.settings().maxHeight()) return Report.COMPLETE;
-        var layer = new ArrayList<Piece>(8);
         var floor = turbine.getBlockPos().above(status.height() + 1);
+        var outlet = floor.above();
+        if (!SolarStructure.isLoaded(level, floor, 1)) {
+            return new Report(List.of(), Map.of(), Map.of(), Result.UNLOADED, floor);
+        }
+        if (level.isOutsideBuildHeight(outlet) || !level.isEmptyBlock(outlet)
+            || level.dimensionType().hasSkyLight() && !SolarStructure.isExposed(level, outlet.getX(), outlet.getY(), outlet.getZ())) {
+            return new Report(List.of(), Map.of(), Map.of(), Result.BLOCKED, outlet);
+        }
+        var shaft = nextShaft(level, player.getInventory(), status);
+        if (shaft == null) return new Report(List.of(), Map.of(), Map.of(), Result.BLOCKED, floor);
+        var layer = new ArrayList<Piece>(9);
+        layer.add(new Piece(floor, Part.SHAFT, shaft));
         for (int x = -1; x <= 1; x++) {
             for (int z = -1; z <= 1; z++) {
-                if (x != 0 || z != 0) layer.add(new Piece(floor.offset(x, 0, z), Part.CASING, Part.CASING.state()));
+                if (Math.abs(x) + Math.abs(z) == 1 || x != 0 && z != 0 && SolarConfig.machines().corner(1)) layer.add(new Piece(floor.offset(x, 0, z), Part.CASING, Part.CASING.state()));
             }
         }
         return inspectPieces(level, player, layer);
+    }
+
+    // SolarStructure only advances a contiguous chain of tiered shafts above the receiver.
+    private static BlockState nextShaft(ServerLevel level, Inventory inventory, SolarStructure.Status status) {
+        var tiers = SolarData.forResources(level.getServer().getResourceManager()).tiers();
+        var stage = status.height() == status.tier().number() ? tiers.atSection(status.height() - 1) : null;
+        if (stage == null) return Part.SHAFT.state();
+        BlockState fallback = null;
+        for (var holder : BuiltInRegistries.BLOCK.getTagOrEmpty(stage.blocks())) {
+            var block = holder.value();
+            if (!(block.asItem() instanceof BlockItem item) || item.getBlock() != block) continue;
+            if (fallback == null) fallback = block.defaultBlockState();
+            for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+                if (inventory.getItem(i).is(item)) return block.defaultBlockState();
+            }
+        }
+        return fallback;
     }
 
     private static Report inspectPieces(ServerLevel level, ServerPlayer player, List<Piece> planned) {
@@ -148,7 +193,7 @@ final class StarterAssembly {
         if (pieces.isEmpty()) {
             return Report.COMPLETE;
         }
-        var missing = missingFrom(player.getInventory(), required);
+        var missing = missingFrom(player.getInventory(), required, pieces);
         return new Report(List.copyOf(pieces), Map.copyOf(required), missing,
             blocked == null && !missing.isEmpty() ? Result.MISSING : blocker, blocked);
     }
@@ -206,7 +251,7 @@ final class StarterAssembly {
                 StructurePlacement.rollback(level, snapshots);
                 return Result.PROTECTED;
             }
-            if (!missingFrom(player.getInventory(), report.required()).isEmpty()) {
+            if (!missingFrom(player.getInventory(), report.required(), report.pieces()).isEmpty()) {
                 StructurePlacement.rollback(level, snapshots);
                 return Result.MISSING;
             }
@@ -222,7 +267,7 @@ final class StarterAssembly {
             return Result.FAILED;
         }
 
-        if (!player.getAbilities().instabuild) removeMaterials(player.getInventory(), report.required());
+        if (!player.getAbilities().instabuild) removeMaterials(player.getInventory(), report.required(), report.pieces());
         StructurePlacement.notifyChanges(level, snapshots);
         turbine.invalidateStructure();
         player.getInventory().setChanged();
@@ -240,14 +285,23 @@ final class StarterAssembly {
         });
     }
 
-    private static Map<Part, Integer> missingFrom(Inventory inventory, Map<Part, Integer> required) {
+    // Each plan uses just one shaft type. Charge the exact block selected from the tier tag.
+    static Item material(Part part, List<Piece> pieces) {
+        if (part == Part.SHAFT) {
+            for (var piece : pieces) if (piece.part() == part) return piece.state().getBlock().asItem();
+        }
+        return part.item();
+    }
+
+    private static Map<Part, Integer> missingFrom(Inventory inventory, Map<Part, Integer> required, List<Piece> pieces) {
         if (inventory.player.getAbilities().instabuild) return Map.of();
         var missing = new EnumMap<Part, Integer>(Part.class);
         required.forEach((part, count) -> {
+            var item = material(part, pieces);
             int remaining = count;
             for (int i = 0; i < Inventory.INVENTORY_SIZE && remaining > 0; i++) {
                 var stack = inventory.getItem(i);
-                if (stack.is(part.item())) {
+                if (stack.is(item)) {
                     remaining -= stack.getCount();
                 }
             }
@@ -258,12 +312,13 @@ final class StarterAssembly {
         return Map.copyOf(missing);
     }
 
-    private static void removeMaterials(Inventory inventory, Map<Part, Integer> required) {
+    private static void removeMaterials(Inventory inventory, Map<Part, Integer> required, List<Piece> pieces) {
         required.forEach((part, count) -> {
+            var item = material(part, pieces);
             int remaining = count;
             for (int i = 0; i < Inventory.INVENTORY_SIZE && remaining > 0; i++) {
                 var stack = inventory.getItem(i);
-                if (stack.is(part.item())) {
+                if (stack.is(item)) {
                     remaining -= inventory.removeItem(i, Math.min(stack.getCount(), remaining)).getCount();
                 }
             }
@@ -309,14 +364,19 @@ final class StarterAssembly {
                 case MIRROR -> existing.is(MirrorField.HELIOSTATS) && (!existing.hasProperty(HeliostatBlock.FACING)
                     || existing.getValue(HeliostatBlock.FACING) == state.getValue(HeliostatBlock.FACING));
                 case POST -> existing.is(ModContent.GANTRY.get());
-                case SHAFT -> existing.is(SolarStructure.SHAFTS);
+                case SHAFT -> state.is(ModContent.SHAFT.get()) ? existing.is(SolarStructure.SHAFTS) : existing.is(state.getBlock());
                 case COLLECTOR -> existing.is(SolarStructure.COLLECTORS);
             };
         }
     }
 
     record Report(List<Piece> pieces, Map<Part, Integer> required, Map<Part, Integer> missing, Result result,
-                  @Nullable BlockPos blocked) {
+                  @Nullable BlockPos blocked, int clearMirrors) {
+        Report(List<Piece> pieces, Map<Part, Integer> required, Map<Part, Integer> missing, Result result,
+               @Nullable BlockPos blocked) {
+            this(pieces, required, missing, result, blocked, -1);
+        }
+
         private static final Report COMPLETE = new Report(List.of(), Map.of(), Map.of(), Result.COMPLETE, null);
     }
 }

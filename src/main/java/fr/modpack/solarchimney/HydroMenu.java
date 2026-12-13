@@ -27,7 +27,8 @@ final class HydroMenu extends GeneratorMenu {
     private static final int CARD_BONUS = CARD_SLOTS + 1;
     private static final int DELIVERED = CARD_BONUS + 2;
     private static final int WATER = DELIVERED + 2;
-    private static final int WATER_RATE = WATER + 1;
+    private static final int FLUID = WATER + 2;
+    private static final int WATER_RATE = FLUID + 2;
     private final SimpleContainerData data = new SimpleContainerData(WATER_RATE + 1);
     @Nullable private final HydroTurbineEntity turbine;
     @Nullable private final BlockPos accessed;
@@ -54,7 +55,18 @@ final class HydroMenu extends GeneratorMenu {
     int power() { return readInt(POWER); }
     int production() { return readInt(DELIVERED); }
     int color() { return readInt(COLOR); }
-    int waterAmount() { return data.get(WATER); }
+    int waterAmount() { return readInt(WATER); }
+    Component fluidName() {
+        var fluid = BuiltInRegistries.FLUID.byId(readInt(FLUID));
+        if (fluid == null || fluid == net.minecraft.world.level.material.Fluids.EMPTY) {
+            var accepted = BuiltInRegistries.FLUID.getTag(HydroIntakeEntity.FLUIDS);
+            if (accepted.isPresent() && accepted.get().size() == 1) {
+                return new net.neoforged.neoforge.fluids.FluidStack(accepted.get().get(0).value(), 1).getHoverName();
+            }
+            return Component.translatable("screen.solar_chimney.hydro.fluid");
+        }
+        return new net.neoforged.neoforge.fluids.FluidStack(fluid, 1).getHoverName();
+    }
     int waterRate() { return data.get(WATER_RATE); }
     HydroStructure.Flow flow() { return HydroStructure.Flow.values()[data.get(FLOW)]; }
     HydroStructure.Assembly assembly() { return HydroStructure.Assembly.values()[data.get(ASSEMBLY)]; }
@@ -83,7 +95,8 @@ final class HydroMenu extends GeneratorMenu {
         writeInt(POWER, turbine.power());
         writeInt(DELIVERED, turbine.production());
         writeInt(COLOR, turbine.color());
-        data.set(WATER, turbine.waterAmount());
+        writeInt(WATER, turbine.waterAmount());
+        writeInt(FLUID, BuiltInRegistries.FLUID.getId(turbine.fluid()));
         data.set(WATER_RATE, turbine.waterRate());
         long now = level.getGameTime();
         if (checkedAt != Long.MIN_VALUE && now >= checkedAt && now - checkedAt < 5) return;

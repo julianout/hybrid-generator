@@ -82,7 +82,7 @@ final class SalinityScreen extends AbstractContainerScreen<SalinityMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        renderTooltip(graphics, mouseX, mouseY);
+        if (!cards.inactiveTooltip(graphics, font, mouseX, mouseY, leftPos, topPos)) renderTooltip(graphics, mouseX, mouseY);
         cards.tooltip(graphics, font, mouseX, mouseY, leftPos, topPos);
         int x = mouseX - leftPos;
         int y = mouseY - topPos;

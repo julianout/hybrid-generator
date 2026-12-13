@@ -1,0 +1,1 @@
+Copy this folder into a test world's datapacks folder. Enable file/hydro-custom and reload. Build a fresh T1 from the in-game guide: it generates 123 FE/t at 17 mB/t and accepts brine in addition to the stock water. Do not mix liquids. This intentionally changes the T1 footprint; back up worlds before switching an existing installation.

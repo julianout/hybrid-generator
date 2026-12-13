@@ -9,6 +9,7 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 final class SolarConfig {
+    static final int MAX_TANK = 1_000_000;
     static final int SHAFT_LIMIT = 64;
     static final int RADIUS_LIMIT = 16;
     static final Cooling DEFAULT_COOLING = new Cooling(true, 16_000, 35);
@@ -38,9 +39,21 @@ final class SolarConfig {
     private static final ModConfigSpec.IntValue DRY_OUTPUT_PERCENT;
     private static volatile Settings current = DEFAULTS;
 
+    private static final ModConfigSpec.IntValue SOLAR_MB, HYDRO_MB, HEAT_MB;
+    private static final ModConfigSpec.BooleanValue BASE_CORNERS, SHAFT_CORNERS;
+
     static {
         var builder = new ModConfigSpec.Builder();
+        builder.push("tanks");
+        SOLAR_MB = builder.defineInRange("solarCapacityMb", TurbineCooling.TANK_CAPACITY, 1, MAX_TANK);
+        HYDRO_MB = builder.defineInRange("hydroCapacityMb", HydroIntakeEntity.CAPACITY, 1, MAX_TANK);
+        HEAT_MB = builder.defineInRange("heatCapacityMb", HeatRecoveryEntity.CAPACITY, 1, MAX_TANK);
+        builder.pop();
         builder.push("structure");
+        BASE_CORNERS = builder.comment("Include the four corner casings on the solar foundation.")
+            .define("solarBaseCorners", true);
+        SHAFT_CORNERS = builder.comment("Include the four corner casings on each solar tower layer.")
+            .define("solarShaftCorners", true);
         MIN_HEIGHT = builder.comment("Minimum chimney height for the glass canopy layout.")
             .defineInRange("minimumHeight", DEFAULTS.minHeight(), 1, SHAFT_LIMIT);
         MAX_HEIGHT = builder.comment("Tallest valid shaft. Values under minimumHeight use minimumHeight instead.")
@@ -93,7 +106,7 @@ final class SolarConfig {
             .defineInRange("dryOutputPercent", DEFAULT_COOLING.dryOutputPercent(), 1, 100);
         builder.pop();
         builder.push("access");
-        TEAM_ACCESS_ONLY = builder.comment("Restricts manual controls on player-placed turbines to their owner and FTB Teams teammates.",
+        TEAM_ACCESS_ONLY = builder.comment("Restricts manual controls on player-placed solar turbines only to their owner and FTB Teams teammates.",
                 "Older turbines without an owner stay public. Automation is unaffected.")
             .define("teamAccessOnly", DEFAULTS.teamAccessOnly());
         builder.pop();
@@ -101,6 +114,12 @@ final class SolarConfig {
     }
 
     private SolarConfig() {}
+
+    private static volatile Machines machines = new Machines(8000, 8000, 2000, true, true);
+    static Machines machines() { return machines; }
+    record Machines(int solar, int hydro, int heat, boolean baseCorners, boolean shaftCorners) {
+        boolean corner(int y) { return y == 0 ? baseCorners : shaftCorners; }
+    }
 
     static void registerListeners(IEventBus modBus) {
         modBus.addListener(SolarConfig::onLoading);
@@ -123,6 +142,7 @@ final class SolarConfig {
     private static void onUnloading(ModConfigEvent.Unloading event) {
         if (event.getConfig().getSpec() == SPEC) {
             current = DEFAULTS;
+            machines = new Machines(8000, 8000, 2000, true, true);
         }
     }
 
@@ -130,6 +150,7 @@ final class SolarConfig {
         if (event.getConfig().getSpec() != SPEC) {
             return;
         }
+        machines = new Machines(SOLAR_MB.get(), HYDRO_MB.get(), HEAT_MB.get(), BASE_CORNERS.get(), SHAFT_CORNERS.get());
         int height = MIN_HEIGHT.get();
         int radius = MIN_RADIUS.get();
         current = new Settings(height, Math.max(height, MAX_HEIGHT.get()), radius, Math.max(radius, MAX_RADIUS.get()),

@@ -1,10 +1,14 @@
 package fr.modpack.solarchimney;
 
+import java.util.ArrayList;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
+import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
@@ -12,10 +16,18 @@ import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.registration.ISubtypeRegistration;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
 
 @JeiPlugin
 public final class HybridGeneratorJei implements IModPlugin {
@@ -33,6 +45,14 @@ public final class HybridGeneratorJei implements IModPlugin {
     }
 
     @Override
+    public void registerItemSubtypes(ISubtypeRegistration registration) {
+        registration.registerSubtypeInterpreter(ModContent.UPGRADE_CARD.get(), new ISubtypeInterpreter<ItemStack>() {
+            @Override public String getSubtypeData(ItemStack stack, UidContext context) { return UpgradeCards.variant(stack); }
+            @Override public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) { return UpgradeCards.variant(stack); }
+        });
+    }
+
+    @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         var graphics = registration.getJeiHelpers().getGuiHelper();
         registration.addRecipeCategories(
@@ -46,6 +66,15 @@ public final class HybridGeneratorJei implements IModPlugin {
         registration.addRecipes(PLANS, GuidePages.plans());
         registration.addRecipes(CARDS, GuidePages.cards());
         registration.addRecipes(FUELS, GuidePages.fuels());
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        var crafts = new ArrayList<RecipeHolder<CraftingRecipe>>();
+        for (var craft : GuidePages.cardCrafts(level.getRecipeManager())) {
+            var inputs = NonNullList.of(Ingredient.EMPTY, Ingredient.of(ModContent.UPGRADE_CARD.get()),
+                Ingredient.of(craft.materials().stream()));
+            crafts.add(new RecipeHolder<>(craft.id(), new ShapelessRecipe("", CraftingBookCategory.MISC, craft.result(), inputs)));
+        }
+        registration.addRecipes(RecipeTypes.CRAFTING, crafts);
     }
 
     @Override
@@ -67,10 +96,8 @@ public final class HybridGeneratorJei implements IModPlugin {
         @Override
         public void setRecipe(IRecipeLayoutBuilder builder, GuidePages.Page page, IFocusGroup focus) {
             for (var slot : page.slots()) {
-                builder.addInputSlot(slot.x(), slot.y()).addItemStacks(slot.items());
-            }
-            for (var ingredient : page.ingredients()) {
-                builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStacks(ingredient);
+                var role = slot.catalyst() ? RecipeIngredientRole.CATALYST : RecipeIngredientRole.INPUT;
+                builder.addSlot(role, slot.x(), slot.y()).addItemStacks(slot.items());
             }
         }
 

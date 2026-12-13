@@ -13,6 +13,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 
 final class GeneratorUpgrades extends ItemStackHandler {
     interface Menu {
+        GeneratorUpgrades upgrades();
         int maxUpgradeCards();
         int installedCards();
         int upgradeBonusPercent();
@@ -27,7 +28,8 @@ final class GeneratorUpgrades extends ItemStackHandler {
         ALL, PRODUCTION;
 
         boolean accepts(UpgradeCards.Effects effects) {
-            return this == ALL || effects.productionPercent() > 0;
+            return effects != null && (effects.productionPercent() > 0
+                || this == ALL && (effects.fuelSavingPercent() > 0 || effects.storageFe() > 0));
         }
     }
 
@@ -55,8 +57,7 @@ final class GeneratorUpgrades extends ItemStackHandler {
     }
 
     static int activeSlots(SolarConfig.Settings settings, Support support) {
-        int count = settings.productionCardEnabled()
-            && (support == Support.ALL || settings.upgradeBonusPerCard() > 0) ? 1 : 0;
+        int count = settings.productionCardEnabled() && settings.upgradeBonusPerCard() > 0 ? 1 : 0;
         for (var definition : settings.upgradeCards().values()) {
             if (definition.enabled() && support.accepts(definition.effects())) count++;
         }
@@ -65,14 +66,38 @@ final class GeneratorUpgrades extends ItemStackHandler {
 
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
-        if (slot >= openSlots.getAsInt() || getSlotLimit(slot) == 0) return false;
-        var effects = UpgradeCards.effects(stack, SolarConfig.settings(), tier.getAsInt());
-        return effects != null && support.accepts(effects);
+        // Slot.safeInsert subtracts the installed count from the slot limit. A negative
+        // result would grow the cursor stack when a server lowers its card cap.
+        int count = total();
+        int limit = maxCards.getAsInt();
+        if (count > limit || !compatible(stack)) return false;
+        var existing = getStackInSlot(slot);
+        if (!existing.isEmpty()) return compatible(existing);
+        return count < limit && visibleSlots(openSlots.getAsInt()).contains(slot);
+    }
+
+    boolean compatible(ItemStack stack) {
+        return support.accepts(UpgradeCards.effects(stack, SolarConfig.settings(), tier.getAsInt()));
+    }
+
+    boolean supports(ItemStack stack) {
+        return support.accepts(UpgradeCards.effects(stack, SolarConfig.settings()));
+    }
+
+    int activeCount(int slot) {
+        int remaining = maxCards.getAsInt();
+        for (int index = 0; index <= slot && remaining > 0; index++) {
+            var stack = getStackInSlot(index);
+            if (stack.isEmpty() || !compatible(stack)) continue;
+            if (index == slot) return Math.min(stack.getCount(), remaining);
+            remaining -= stack.getCount();
+        }
+        return 0;
     }
 
     @Override
     public int getSlotLimit(int slot) {
-        return Math.max(0, maxCards.getAsInt() - total() + getStackInSlot(slot).getCount());
+        return getStackInSlot(slot).getCount() + Math.max(0, maxCards.getAsInt() - total());
     }
 
     int total() {
@@ -82,9 +107,19 @@ final class GeneratorUpgrades extends ItemStackHandler {
     }
 
     List<Integer> visibleSlots(int active) {
+        // Keep physical indices stable for open menus and saves. Occupied, compatible
+        // slots take priority even when a config reload reduced the number of types.
+        int empty = active;
+        for (var stack : stacks) {
+            if (!stack.isEmpty() && compatible(stack)) empty--;
+        }
         var visible = new ArrayList<Integer>();
         for (int index = 0; index < getSlots(); index++) {
-            if (index < active || !getStackInSlot(index).isEmpty()) visible.add(index);
+            if (!getStackInSlot(index).isEmpty()) visible.add(index);
+            else if (empty > 0) {
+                visible.add(index);
+                empty--;
+            }
         }
         return visible;
     }
@@ -92,8 +127,10 @@ final class GeneratorUpgrades extends ItemStackHandler {
     boolean moveIn(ItemStack stack, int active) {
         int oldCount = stack.getCount();
         // Fill existing stacks first, then open a slot for a new card variant.
+        var visible = visibleSlots(active);
         for (boolean fillEmpty : new boolean[] {false, true}) {
-            for (int slot = 0; slot < active && !stack.isEmpty(); slot++) {
+            for (int slot : visible) {
+                if (stack.isEmpty()) break;
                 if (getStackInSlot(slot).isEmpty() != fillEmpty) continue;
                 stack.setCount(insertItem(slot, stack.copy(), false).getCount());
             }

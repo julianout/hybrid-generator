@@ -7,6 +7,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
@@ -15,6 +16,36 @@ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsE
 @EventBusSubscriber(modid = SolarChimney.ID, value = Dist.CLIENT)
 final class SolarChimneyClient {
     private SolarChimneyClient() {}
+    @SubscribeEvent
+    static void addConnectedHydroCasing(net.neoforged.neoforge.event.AddPackFindersEvent event) {
+        var type = net.minecraft.server.packs.PackType.CLIENT_RESOURCES;
+        if (event.getPackType() != type || !net.neoforged.fml.ModList.get().isLoaded("fusion")) return;
+        event.addPackFinders(SolarChimney.id("resourcepacks/atelier_fusion"), type,
+            net.minecraft.network.chat.Component.literal("Hybrid Generator: connected hydro casing"),
+            net.minecraft.server.packs.repository.PackSource.BUILT_IN, true,
+            net.minecraft.server.packs.repository.Pack.Position.TOP);
+    }
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    static void clearOverlappingShortcuts(net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) {
+        var screen = event.getScreen();
+        if (!(screen instanceof TurbineScreen || screen instanceof HydroScreen || screen instanceof HeatRecoveryScreen)) return;
+        var container = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) screen;
+        if (container.getGuiLeft() >= 70 || container.getGuiTop() >= 54) return;
+        // FTB Library adds its fixed four-column sidebar after init. Leave the user's
+        // global setting alone so it reappears on resize and in other inventories.
+        for (var widget : event.getListenersList()) {
+            if (widget.getClass().getName().equals("dev.ftb.mods.ftblibrary.sidebar.SidebarGroupGuiButton")) {
+                event.removeListener(widget);
+                break;
+            }
+        }
+    }
+
+    @SubscribeEvent
+    static void onModelsBaked(ModelEvent.BakingCompleted event) {
+        ConcentratorHousingRenderer.invalidateModels();
+    }
 
     @SubscribeEvent
     static void registerScreens(RegisterMenuScreensEvent event) {

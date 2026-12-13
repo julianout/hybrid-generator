@@ -54,7 +54,7 @@ final class TurbineRenderer implements BlockEntityRenderer<TurbineEntity> {
         var bounds = new AABB(pos);
         int layers = turbine.housingLayers();
         if (layers >= 2) {
-            bounds = bounds.inflate(1.04, 0, 1.04).expandTowards(0, layers - 1, 0);
+            bounds = bounds.inflate(1.04, 0, 1.04).expandTowards(0, layers - 1 + SolarRoofFan.HEIGHT, 0);
         }
         for (var mirror : turbine.mirrorBeams()) {
             bounds = bounds.minmax(new AABB(mirror).inflate(0.06));

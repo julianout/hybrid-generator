@@ -19,39 +19,93 @@ final class SolarBuildGuide {
 
     private final ItemStack turbine = new ItemStack(ModContent.TURBINE.get());
     private final ItemStack receiver = new ItemStack(ModContent.RECEIVER.get());
+    private final ItemStack shaft = new ItemStack(ModContent.SHAFT.get());
+    private final ItemStack collector = new ItemStack(ModContent.COLLECTOR.get());
     private final ItemStack redstone = new ItemStack(Items.REDSTONE);
     private final ItemStack hatch = new ItemStack(ModContent.SERVICE_HATCH.get());
     private final ItemStack casing = new ItemStack(ModContent.CONCENTRATOR_CASING.get());
 
     static int initialPage(TurbineMenu menu) {
         return switch (menu.reason()) {
-            case SHAFT_TOO_SHORT, RECEIVER_REQUIRED, CANOPY_TOO_SMALL -> 0;
-            case MIRRORS_MISSING -> 1;
+            case SHAFT_TOO_SHORT, RECEIVER_REQUIRED -> 0;
+            case CANOPY_TOO_SMALL, MIRRORS_MISSING -> 1;
             case CASING_INCOMPLETE -> 3;
             default -> -1;
         };
     }
 
     void render(GuiGraphics graphics, Font font, TurbineMenu menu, int page, int left, int top, int width, int height) {
+        boolean mirrors = menu.design() == StarterAssembly.Design.MIRRORS;
+        var title = Component.translatable(KEY + (page == 1 && !mirrors ? "canopy_title" : "title_" + page));
+        var instruction = Component.translatable(switch (page) {
+            case 1 -> !mirrors ? KEY + "canopy_text" : menu.minimumMirrors() == 4 && menu.assemblyReach() >= 4
+                ? KEY + "text_1" : "tooltip.solar_chimney.heliostat";
+            case 3 -> mirrors ? KEY + "text_3" : "tooltip.solar_chimney.shaft";
+            default -> KEY + "text_" + page;
+        });
         graphics.fill(left, top, left + width, top + height, 0xFFD8D8D8);
-        graphics.drawString(font, Component.translatable(KEY + "title_" + page), left + 6, top + 8, TEXT, false);
-        graphics.fill(left + 6, top + 20, left + width - 6, top + 21, 0xFF9B9B9B);
+        graphics.drawString(font, title, left + 6, top + 6, TEXT, false);
+        graphics.fill(left + 6, top + 17, left + width - 6, top + 18, 0xFF9B9B9B);
+        var progress = Component.literal((page + 1) + "/" + PAGES);
+        int footer = top + height - 14;
+        int progressX = left + width - 6 - font.width(progress);
+        graphics.drawString(font, progress, progressX, footer, MUTED, false);
+        if (page == 1) {
+            int present = menu.usesMirrors() == mirrors ? menu.collectors() : 0;
+            int radius = menu.minimumMirrors() / 4;
+            int needed = mirrors ? menu.minimumMirrors() : 4 * radius * (radius + 1);
+            var count = Component.translatable(KEY + (mirrors ? "mirror_count" : "collector_count"), present, needed);
+            if (font.width(count) > progressX - left - 10) count = Component.literal(present + "/" + needed);
+            graphics.drawString(font, count, left + 6, footer, MUTED, false);
+        }
+
+        // Keep the text and counters when the diagram would crowd a short window.
         boolean wide = width >= 160;
-        int iconX = wide ? left + 30 : left + width / 2;
-        int iconY = wide ? top + 51 : top + 44;
+        int textLeft = left + (wide ? 60 : 6);
+        int textY = top + (wide ? 24 : 65);
+        var lines = font.split(instruction, left + width - 6 - textLeft);
+        if (textY + lines.size() * font.lineHeight <= footer - 2) {
+            drawPlan(graphics, page, mirrors, wide ? left + 30 : left + width / 2, top + 43);
+        } else {
+            textLeft = left + 6;
+            textY = top + 21;
+            lines = font.split(instruction, width - 12);
+        }
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(textLeft, textY, 0);
+        float scale = Math.min(1F, (footer - 2F - textY) / (Math.max(1, lines.size()) * font.lineHeight));
+        pose.scale(scale, scale, 1);
+        if (scale < 1F) lines = font.split(instruction, (int) ((width - 12) / scale));
+        int y = 0;
+        for (var line : lines) {
+            graphics.drawString(font, line, 0, y, TEXT, false);
+            y += font.lineHeight;
+        }
+        pose.popPose();
+    }
+
+    private void drawPlan(GuiGraphics graphics, int page, boolean mirrors, int iconX, int iconY) {
         switch (page) {
             case 0 -> {
-                graphics.renderItem(receiver, iconX - 8, iconY - 17);
+                graphics.renderItem(mirrors ? receiver : shaft, iconX - 8, iconY - 17);
                 graphics.renderItem(turbine, iconX - 8, iconY + 1);
             }
-            case 1 -> drawMirrorPlan(graphics, iconX, iconY);
+            case 1 -> {
+                if (mirrors) drawMirrorPlan(graphics, iconX, iconY);
+                else {
+                    graphics.renderItem(collector, iconX - 25, iconY - 8);
+                    graphics.renderItem(shaft, iconX - 8, iconY - 8);
+                    graphics.renderItem(collector, iconX + 9, iconY - 8);
+                }
+            }
             case 2 -> {
                 graphics.renderItem(turbine, iconX - 17, iconY - 8);
                 graphics.renderItem(redstone, iconX + 2, iconY - 8);
             }
             case 3 -> {
-                graphics.renderItem(casing, iconX - 17, iconY - 8);
-                graphics.renderItem(hatch, iconX + 2, iconY - 8);
+                graphics.renderItem(mirrors ? casing : turbine, iconX - 17, iconY - 8);
+                graphics.renderItem(mirrors ? hatch : shaft, iconX + 2, iconY - 8);
             }
             case 4 -> {
                 graphics.renderOutline(iconX - 17, iconY - 7, 14, 14, BLUE);
@@ -59,25 +113,6 @@ final class SolarBuildGuide {
             }
             default -> throw new IllegalArgumentException("Unknown build guide page " + page);
         }
-
-        int textLeft = left + (wide ? 60 : 6);
-        int textY = top + (wide ? 28 : 65);
-        int textWidth = left + width - 6 - textLeft;
-        var instruction = Component.translatable(KEY + "text_" + page);
-        int maxY = top + height - 19;
-        for (var line : font.split(instruction, textWidth)) {
-            if (textY + 9 > maxY) {
-                break;
-            }
-            graphics.drawString(font, line, textLeft, textY, TEXT, false);
-            textY += 10;
-        }
-        if (page == 1 && textY + 11 <= maxY) {
-            var count = Component.translatable(KEY + "mirror_count", menu.collectors(), menu.minimumMirrors());
-            graphics.drawString(font, font.plainSubstrByWidth(count.getString(), textWidth), textLeft, textY + 1, MUTED, false);
-        }
-        var progress = Component.literal((page + 1) + " / " + PAGES);
-        graphics.drawCenteredString(font, progress, left + width / 2, top + height - 14, TEXT);
     }
 
     private static void drawMirrorPlan(GuiGraphics graphics, int x, int y) {

@@ -60,7 +60,7 @@ final class TurbineEntity extends BlockEntity {
 
         @Override protected void onContentsChanged(int slot) { markProductionChanged(); }
     };
-    private final IItemHandler fuelInlet = new ItemPort(fuelSlot, true);
+    private final IItemHandler fuelInlet = new ItemPort(fuelSlot, true, this::acceptsAutomatedFuel);
     private final IItemHandler fuelOutlet = new ItemPort(fuelReturns, false);
     private final GeneratorUpgrades upgradeSlot = new GeneratorUpgrades(GeneratorUpgrades.Support.ALL,
         () -> getStatus().tier().number(), this::markProductionChanged);
@@ -70,6 +70,9 @@ final class TurbineEntity extends BlockEntity {
     private List<BlockPos> mirrorBeams = List.of();
     private int housingLayers;
     private int housingColor = ShaftTiers.BASE_COLOR;
+    private int housingTier = 1;
+    private int lensLoad;
+    private float lensIntensity;
     private boolean assemblyComplete;
     @Nullable private UUID owner;
     @Nullable private SolarConfig.Settings settings;
@@ -92,6 +95,9 @@ final class TurbineEntity extends BlockEntity {
     private long budgetTick = Long.MIN_VALUE;
     // Amount already extracted or reserved for a receiver call during budgetTick.
     private int claimed;
+    private int discharged;
+    private int previousGeneration;
+    private int previousDischarge;
     private int previousDelivery;
     private boolean pushing;
     private float oldRotorAngle;
@@ -105,6 +111,7 @@ final class TurbineEntity extends BlockEntity {
 
     static void clientTick(Level level, BlockPos pos, BlockState state, TurbineEntity turbine) {
         boolean active = state.getValue(TurbineBlock.ACTIVE);
+        turbine.lensIntensity += (turbine.lensLoad / 8F - turbine.lensIntensity) * .18F;
         turbine.oldRotorSpeed = turbine.rotorSpeed;
         turbine.rotorSpeed += ((active ? 12F : 0F) - turbine.rotorSpeed) * (active ? .15F : .11F);
         if (turbine.rotorSpeed < .04F) turbine.rotorSpeed = 0F;
@@ -114,6 +121,10 @@ final class TurbineEntity extends BlockEntity {
 
     float rotorAngle(float partialTick) {
         return oldRotorAngle + rotorSpeed * partialTick;
+    }
+
+    float lensIntensity() {
+        return lensIntensity;
     }
 
     float rotorActivity(float partialTick) {
@@ -137,15 +148,25 @@ final class TurbineEntity extends BlockEntity {
         turbine.mirrorBeams = beams;
         int layers = turbine.layout.assembly().layers();
         int color = layers == 0 ? ShaftTiers.BASE_COLOR : turbine.status.tier().color();
-        boolean housingChanged = turbine.housingLayers != layers || turbine.housingColor != color;
+        int tier = layers == 0 ? 1 : turbine.status.tier().number();
+        boolean housingChanged = turbine.housingLayers != layers || turbine.housingColor != color || turbine.housingTier != tier;
         turbine.housingLayers = layers;
         turbine.housingColor = color;
+        turbine.housingTier = tier;
         boolean complete = StarterAssembly.hasCompletedStructure(turbine.status, 4 * SolarConfig.settings().minRadius());
         boolean assemblyChanged = turbine.assemblyComplete != complete;
         turbine.assemblyComplete = complete;
         boolean active = turbine.status.reason() == SolarStructure.Reason.GENERATING
             || turbine.status.reason() == SolarStructure.Reason.FUEL_GENERATING
             && (turbine.spentFuelThisTick || turbine.burnedLastTick);
+        // Sample a completed tick (including cable pulls and buffer charging).
+        // Stagger the samples and only send changes of at least one eighth.
+        if (!active || layers < 2 || (serverLevel.getGameTime() + pos.asLong()) % 10 == 0) {
+            int load = !active || layers < 2 ? 0 : Math.clamp(Math.round(
+                8F * turbine.previousGeneration / Math.max(1, turbine.status.potentialFePerTick())), 0, 8);
+            housingChanged |= turbine.lensLoad != load;
+            turbine.lensLoad = load;
+        }
         if (active) {
             turbine.animateExhaust(serverLevel);
         }
@@ -169,6 +190,10 @@ final class TurbineEntity extends BlockEntity {
         return housingColor;
     }
 
+    int housingTier() {
+        return housingTier;
+    }
+
     boolean assemblyComplete() {
         return assemblyComplete;
     }
@@ -179,6 +204,8 @@ final class TurbineEntity extends BlockEntity {
         tag.putLongArray("MirrorBeams", mirrorBeams.stream().mapToLong(BlockPos::asLong).toArray());
         tag.putInt("HousingLayers", housingLayers);
         tag.putInt("HousingColor", housingColor);
+        tag.putInt("HousingTier", housingTier);
+        tag.putByte("LensLoad", (byte) lensLoad);
         tag.putBoolean("AssemblyComplete", assemblyComplete);
         return tag;
     }
@@ -193,6 +220,8 @@ final class TurbineEntity extends BlockEntity {
         mirrorBeams = Arrays.stream(tag.getLongArray("MirrorBeams")).limit(4).mapToObj(BlockPos::of).toList();
         housingLayers = Math.clamp(tag.getInt("HousingLayers"), 0, SolarConfig.SHAFT_LIMIT + 1);
         housingColor = tag.getInt("HousingColor") & 0xFFFFFF;
+        housingTier = Math.clamp(tag.getInt("HousingTier"), 1, SolarConfig.SHAFT_LIMIT + 1);
+        lensLoad = Math.clamp(tag.getByte("LensLoad"), 0, 8);
         assemblyComplete = tag.getBoolean("AssemblyComplete");
     }
 
@@ -213,6 +242,29 @@ final class TurbineEntity extends BlockEntity {
 
     IItemHandler fuelPort(@Nullable Direction face) {
         return face == Direction.DOWN ? fuelOutlet : fuelInlet;
+    }
+
+    // Keep the manual slot usable for staging an upgrade or emptying an old installation.
+    private boolean acceptsAutomatedFuel(ItemStack stack) {
+        var serverLevel = operationalLevel();
+        if (serverLevel == null || !serverLevel.hasChunkAt(worldPosition)) return false;
+        var definitions = serverData(serverLevel);
+        var fuel = definitions.fuels().find(stack);
+        if (fuel == null) return false;
+        if (fuel.minimumTier() == 1) return true;
+
+        // A shaft may have been removed since the last full layout scan. Check only the
+        // required stages so simulated inserts never have to advance the energy budget.
+        var shaft = worldPosition.mutable().move(Direction.UP);
+        int receiver = serverLevel.getBlockState(shaft).is(MirrorField.RECEIVERS) ? 1 : 0;
+        if (receiver + fuel.minimumTier() - 1 > SolarConfig.settings().maxHeight()) return false;
+        if (receiver != 0) shaft.move(Direction.UP);
+        for (int section = 0; section < fuel.minimumTier() - 1; section++) {
+            var stage = definitions.tiers().atSection(section);
+            if (stage == null || !serverLevel.getBlockState(shaft).is(stage.blocks())) return false;
+            shaft.move(Direction.UP);
+        }
+        return true;
     }
 
     GeneratorUpgrades upgradeSlot() {
@@ -243,6 +295,18 @@ final class TurbineEntity extends BlockEntity {
 
     int bufferedEnergy() {
         return storedEnergy;
+    }
+
+    int generatedFePerTick() {
+        var serverLevel = operationalLevel();
+        if (serverLevel != null) prepareBudget(serverLevel);
+        return previousGeneration;
+    }
+
+    int dischargedFePerTick() {
+        var serverLevel = operationalLevel();
+        if (serverLevel != null) prepareBudget(serverLevel);
+        return previousDischarge;
     }
 
     TurbineCooling cooling() {
@@ -325,7 +389,7 @@ final class TurbineEntity extends BlockEntity {
             prepareBudget(serverLevel);
         }
         // Player menus may poll before block entities tick. Show the previous complete tick.
-        return status.withDelivered(status.potentialFePerTick() == 0 && upgrades.storageFe() == 0 && storedEnergy == 0 ? 0 : previousDelivery);
+        return status.withDelivered(previousDelivery);
     }
 
     void invalidateStructure() {
@@ -339,7 +403,7 @@ final class TurbineEntity extends BlockEntity {
         }
         var random = level.getRandom();
         double x = worldPosition.getX() + 0.38 + random.nextDouble() * 0.24;
-        double y = worldPosition.getY() + layout.height() + 1.04;
+        double y = worldPosition.getY() + layout.height() + (housingLayers >= 2 ? 1.5 : 1.04);
         double z = worldPosition.getZ() + 0.38 + random.nextDouble() * 0.24;
         boolean burningFuel = status.reason() == SolarStructure.Reason.FUEL_GENERATING;
         level.sendParticles(burningFuel ? ParticleTypes.LARGE_SMOKE : ParticleTypes.CLOUD,
@@ -365,19 +429,26 @@ final class TurbineEntity extends BlockEntity {
         SolarData configuredData = serverData(level);
         int delivered = status.deliveredFePerTick();
         if (budgetTick != now) {
-            int generated = budgetTick == now - 1 ? claimed : 0;
-            cooling.tick(generated, configured.cooling(), configuredData.coolants().find(cooling.coolant(), status.tier().number()));
+            // Settle an outstanding tick even after chunk unload, without displaying stale readings.
+            int generated = cooling.tick(configured.cooling(), configuredData.coolants());
+            previousGeneration = budgetTick == now - 1 ? generated : 0;
+            previousDischarge = budgetTick == now - 1 ? discharged : 0;
             previousDelivery = budgetTick == now - 1 ? delivered : 0;
             burnedLastTick = budgetTick == now - 1 && spentFuelThisTick;
             budgetTick = now;
             claimed = 0;
+            discharged = 0;
             delivered = 0;
             spentFuelThisTick = false;
             offeredFuel = null;
         }
         if (checkedFace != face) {
             if (checkedFace == null) {
-                level.invalidateCapabilities(worldPosition.relative(face));
+                level.invalidateCapabilities(worldPosition.relative(face).above());
+            }
+            // Both the old and new side grilles can be cached across a rotation.
+            for (var side : Direction.Plane.HORIZONTAL) {
+                level.invalidateCapabilities(worldPosition.relative(side));
             }
             checkedFace = face;
             invalidateStructure();
@@ -466,16 +537,18 @@ final class TurbineEntity extends BlockEntity {
         if (charge > 0) {
             claimed += charge;
             storedEnergy += charge;
+            cooling.recordGeneration(charge, status.tier().number());
             spendFuel();
-            setChanged();
         }
     }
 
     private void recordDelivery(int generated, int buffered) {
         if (generated > 0) {
+            cooling.recordGeneration(generated, status.tier().number());
             spendFuel();
         }
         if (buffered > 0) {
+            discharged = (int) Math.min(Integer.MAX_VALUE, discharged + (long) buffered);
             setChanged();
         }
         int delivered = (int) Math.min(Integer.MAX_VALUE, status.deliveredFePerTick() + (long) generated + buffered);

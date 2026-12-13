@@ -1,104 +1,52 @@
 # Hybrid Generator
 
-Hybrid Generator generates Forge Energy from sunlight, fuel, flowing water and recovered heat. Build a solar plant, assemble a water turbine or recover heat from a furnace.
+Generate Forge Energy with solar plants, water turbines and waste heat. Minecraft 1.21.1 · NeoForge 21.1 · Java 21.
 
-**Minecraft 1.21.1 · NeoForge 21.1 · Java 21**
+The public name is **Hybrid Generator**. Its historical **solar_chimney** mod ID is retained for existing worlds, configs and recipe IDs. Install the same build on client and server. The Atelier art is included; no development resource pack is needed. Fusion is optional and enables the connected hydro casing; without it the same palette is used on individual casings.
 
-## Récupérer la chaleur d’un four
+## Water turbines
 
-Pose le **récupérateur de chaleur** avec son raccord cuivré arrière contre un four, un haut fourneau ou un fumoir. Laisse la grille du haut dégagée et branche un câble FE sur la façade. Un four en train de cuire donne jusqu’à **16 FE/t**. Les deux raccords latéraux acceptent la saumure. Lorsqu’un réseau demande plus de 16 FE/t, la saumure permet de monter à **24 FE/t** et coûte jusqu’à **1 mB/t**. Un seau vide, de la glace ou un bloc de neige, et une algue séchée donnent un seau de saumure. Les cartes de production fonctionnent dans le panneau habituel.
+1. Place a water turbine facing the outlet. Open the menu and choose **Assemble T1** with the required casings, windows and runner in your inventory. Keep the 3 × 3 base's central shaft and outlet clear, including of vanilla water blocks.
+2. Place an intake on the upper opening. Feed it from the top with a pipe or add water by bucket. Connect FE at the back of the controller.
+3. Choose the next tier in the same menu. Assembly moves the existing intake with its fluid. Clear any obstruction and reconnect the pipe to the new top. An obstructed or protected move is refused.
 
-Le mod livre le T1. Pour modifier ce palier, remplace `data/solar_chimney/heat_recovery_tiers/1.json`. Les champs principaux sont `fe_per_tick`, `heat_sources` (tag de blocs), `active_property` (propriété booléenne, `lit` par défaut et chaîne vide pour une source toujours chaude), `color` et `enabled`. La section facultative `coolant` contient `fluid`, `bonus_fe_per_tick` et `mb_per_tick`. Le T1 utilise le bloc seul. Pour ajouter les T2 à T12, crée les fichiers JSON consécutifs, renseigne `module` avec un identifiant d’objet unique et ajoute l’objet à `solar_chimney:heat_recovery_modules`. Le logement du module apparaît automatiquement.
-
-La recette du bloc `solar_chimney:heat_recovery` et celle de chaque module peuvent être remplacées ou ajoutées avec KubeJS. [Exemple de datapack T2](examples/heat-recovery).
-
-## Construire une turbine à eau
-
-1. Pose une **turbine à eau**, la façade tournée vers l’endroit où l’eau doit ressortir.
-2. Ouvre le menu et clique sur **Assembler le T1** avec les parois, les hublots et le rotor demandés dans ton inventaire. Le socle mesure 3 × 3 et le canal avance d’un bloc. Le menu indique les pièces manquantes.
-3. Fabrique une **entrée d’eau de turbine** avec un carénage de turbine à eau et un seau vide. Place-la au centre de l’ouverture haute. Alimente-la avec un tuyau sur le dessus ou un côté, ou verse un seau d’eau directement dans l’entrée.
-4. Branche un câble FE à l’arrière. Pour agrandir la turbine, assemble l’étage suivant et déplace l’entrée d’eau à la nouvelle hauteur. Si une ancienne source occupe le sommet, retire-la et laisse la colonne se vider avant de poser l’entrée.
-
-| Palier | Hauteur de l’entrée au-dessus du contrôleur | Production | Eau consommée |
+| Tier | Intake above controller | Base output | Fluid per tick |
 |---|---:|---:|---:|
-| T1 | 3 blocs | 96 FE/t | 10 mB/t |
-| T2 | 5 blocs | 320 FE/t | 25 mB/t |
-| T3 | 7 blocs | 864 FE/t | 50 mB/t |
+| T1 | 3 blocks | 96 FE/t | 10 mB |
+| T2 | 5 blocks | 320 FE/t | 25 mB |
+| T3 | 7 blocks | 864 FE/t | 50 mB |
 
-La turbine consomme de l’eau tant qu’elle tourne. Une colonne ou une sortie bouchée, une entrée vide ou un signal redstone l’arrête. L’eau traverse visiblement la colonne et entraîne les rotors. Le jet au bout du canal retombe si l’espace est dégagé. Jade affiche la production depuis les éléments de la turbine.
+The turbine stops with an obstructed channel or outlet, insufficient fluid, or redstone power. Its rotors and falling water depict operation. Production cards increase the base output.
 
-Pour un modpack, `data/solar_chimney/hydro_tiers/<palier>.json` définit `runner` (bloc du rotor arrière), `fe_per_tick`, `water_mb_per_tick`, `color` et `enabled` (facultatif). Les paliers se suivent à partir de `1`, jusqu’à `12`. Le premier palier absent ou désactivé arrête la progression. Les recettes dans `data/solar_chimney/recipe/` peuvent être remplacées par un datapack ou KubeJS.
+## Heat reclaimer
 
-## Construire une centrale solaire
+Place the copper rear coupling against a running furnace, blast furnace or smoker. Leave the top unobstructed; connect FE at the front. By default an active source generates up to 16 FE/t. The two side couplings accept brine, adding up to 8 FE/t under demand at up to 1 mB/t. An empty bucket, ice or snow block and dried kelp make brine. A datapack can define alternative heat sources and module tiers; the stock machine has T1. The legacy brine dynamo and evaporator remain registered for existing saves but are not offered as new default machines.
 
-Pour commencer en jeu, pose la turbine et ouvre son menu. Choisis **Serre** ou **Miroirs**. Le menu montre les pièces à poser et l’estimation de production en plein soleil. **Assembler** place le plan choisi avec les pièces de ton inventaire. **Repères** montre en bleu les blocs à poser et en rouge les endroits bloqués. Pour un concentrateur formé, **Préparer l’étage suivant** pose ses carénages avant l’ajout du conduit. Le bouton **?** ouvre le guide.
+## Solar plants
 
-Clique à main vide sur une pièce de la centrale pour ouvrir le menu de sa turbine, même depuis un miroir ou un étage en hauteur.
+Place a turbine and choose **Glass canopy** or **Mirrors**. Use **Assemble**, **Guides** and the **?** button to inspect the plan; interact with a multiblock part with an empty hand to reopen its menu. The copper side or the outside of the service hatch outputs FE. Redstone stops production. Production favors sunlight before backup fuel, and no new container fuel is consumed if its empty container cannot be returned.
 
-## Construire la centrale à miroirs
+- **Glass canopy:** Build at least three shafts above the turbine. Place eight exposed glass collectors around the first shaft and keep the outlet open. Add complete rings and shaft sections to expand.
+- **Mirror field:** Place a solar receiver directly over the turbine. Aim at least four heliostats toward it from at least three blocks away and three blocks above the path. Mirrors must see the sky and the receiver. In the 3 × 3 concentrator, the turbine is central, a service hatch faces its copper output and casings surround the turbine and receiver. Gantries can keep walkways open. Drag the 3D preview to inspect the structure.
+- **Tiers:** Fit copper, reinforced and ceramic shafts in T2→T3→T4 order above the turbine or receiver. Their default bonuses are +96, +192 and +384 FE/t before exposure, weather and the cap. Standard shafts can extend the chimney above the final upgraded section.
 
-1. Pose la turbine au niveau du passage, puis un **récepteur solaire** directement dessus.
-2. Monte au moins quatre **miroirs orientables** trois blocs au-dessus du niveau du passage. Place-les à au moins trois blocs du centre et dirige leur bord bas vers le récepteur.
-3. Pour une aile praticable, monte deux **montants de portique** aux extrémités, puis relie-les avec les traverses intégrées aux miroirs. Le milieu reste libre sur trois blocs de haut. Une aile de 5 × 2 à quatre et cinq blocs du centre laisse aussi ouvertes les allées entre les ailes.
-4. Branche la sortie FE en cuivre sur ton réseau. Ajoute les étages T2, T3 et T4 au-dessus du récepteur si tu veux augmenter la production.
-
-Les miroirs doivent voir le ciel et le récepteur. Les rayons visibles indiquent le trajet d’un miroir dégagé par côté. Le menu indique combien de miroirs sont orientés et combien ont une trajectoire dégagée.
-
-### Former le concentrateur 3 × 3
-
-Au T1, la machine forme deux couches de 3 × 3. Pose la trappe sur le côté où se trouve la sortie cuivrée de la turbine, avec les deux blocs orientés dans le même sens. Termine chaque couche avec des blocs de carénage.
-
-```text
-Socle, vu de dessus     Étage du récepteur
-C P C                   C C C
-C T C                   C R C
-C C C                   C C C
-```
-
-**T** est la turbine, **P** la trappe, **R** le récepteur et **C** le carénage. Le port FE et l’accès au combustible et au menu se trouvent à l’extérieur de la trappe. Les rotors et les ouvertures s’animent quand la machine produit. Le sommet émet un panache clair au soleil et une fumée plus sombre avec le chauffage d’appoint. Glisse dans la vue 3D du menu pour inspecter les côtés du concentrateur. Pour monter plus haut, pose le conduit suivant au centre et entoure-le de huit blocs de carénage. La hauteur suit la limite serveur `maximumHeight`. Les montages compacts restent disponibles lorsque le socle est libre de carénage.
-
-## Construire une cheminée à serre
-
-1. Pose une **turbine solaire**. Son port en cuivre est la face à raccorder.
-2. Monte au moins **trois conduits** juste au-dessus de la turbine. Laisse la sortie de la cheminée à l’air libre.
-3. Pose **huit capteurs vitrés** autour du premier conduit, un bloc au-dessus de la turbine. Vue de dessus, ça donne ce carré de 3 × 3.
-
-   ```text
-   C C C
-   C T C
-   C C C
-   C = capteur. T = premier conduit, juste au-dessus de la turbine.
-   ```
-
-4. Branche un câble ou une machine compatible FE au port. Fais un clic droit sur la turbine pour voir les **FE/t livrés**. Survole la production pour voir le maximum actuel.
-
-Pour agrandir la centrale, ajoute des anneaux de capteurs complets et des conduits au-dessus. La production solaire s’arrête la nuit. Les ombres, la pluie et l’orage la réduisent. Un signal de redstone coupe la turbine.
-
-## Améliorer la cheminée
-
-La turbine et les conduits standard forment le **T1**. Remplace les premiers conduits, de bas en haut, par les étages améliorés pour augmenter la production à hauteur égale.
-
-| Étage | Bloc | Bonus ajouté |
-|---|---|---:|
-| T2 | Conduit en cuivre | +96 FE/t |
-| T3 | Conduit renforcé | +192 FE/t |
-| T4 | Conduit en céramique | +384 FE/t |
-
-Les étages améliorés se posent dans l’ordre T2, T3, T4. Le premier va directement sur le récepteur dans la centrale à miroirs, ou sur la turbine dans la centrale à serre. Tu peux prolonger la cheminée avec des conduits standard après le dernier étage amélioré. Le menu indique le palier atteint et son bonus cumulé avant l’ombre, la météo et le plafond de production.
-
-### Chauffage d’appoint
-
-| Combustible | Palier minimum | Production | Durée par objet |
+| Backup fuel | Minimum tier | Output | Duration |
 |---|---:|---:|---:|
-| Charbon de bois | T1 | 90 FE/t | 10 s |
-| Briquette de charbon | T2 | 180 FE/t | 20 s |
-| Seau de lave | T2 | 160 FE/t | 40 s |
-| Coke métallurgique | T3 | 360 FE/t | 30 s |
-| Pastille de carbone densifié | T4 | 720 FE/t | 40 s |
+| Charcoal | T1 | 90 FE/t | 10 s |
+| Coal briquette | T2 | 180 FE/t | 20 s |
+| Lava bucket | T2 | 160 FE/t | 40 s |
+| Metallurgical coke | T3 | 360 FE/t | 30 s |
+| Dense carbon pellet | T4 | 720 FE/t | 40 s |
 
-Place le combustible dans la case d’entrée ou automatise l’insertion. Sur la turbine seule, un tuyau peut entrer par le dessus ou un côté. Sur un concentrateur, branche le tuyau sur la façade du carénage juste au-dessus de la trappe. Le courant sort devant la trappe, et les contenants vides sortent par-dessous dans un entonnoir ou un tuyau en extraction. Ils sont aussi récupérables dans la deuxième case du menu.
+Feed fuel through the menu or the supported item faces: top and sides on the standalone turbine, or the two side grilles at base level on a concentrator. Return containers can be extracted from below or retrieved in the menu. The legacy inlet above the hatch remains available but a pipe there can obstruct a ray.
 
-La turbine donne la priorité au soleil et consomme du temps de chauffe quand elle utilise le combustible pour produire des FE. La sortie doit avoir de la place avant de brûler un nouveau contenant. La jauge se fige au retour du soleil, sous redstone ou si la structure ne permet plus de produire.
+## Additional modpack customization
+
+In **solar_chimney-server.toml**, the **[tanks]** defaults are **solarCapacityMb = 8000**, **hydroCapacityMb = 8000**, and **heatCapacityMb = 2000**. Capacities range from 1 to 1,000,000 mB. The hydro intake must fit the greatest **water_mb_per_tick** you enable; otherwise it can never pay for a full tick. Shrinking a tank preserves existing excess and blocks refilling until below the limit. **[structure].solarBaseCorners** and **solarShaftCorners** can each be set to **false** for cross-shaped instead of 3 × 3 rows. Choose plans before building; old blocks are not automatically removed or refunded.
+
+- **Hydro fluids:** Replace or extend the **solar_chimney:hydro_fluids** fluid tag under **data/solar_chimney/tags/fluid/**. Fluid types do not mix. A fluid removed from the tag stops generating power but can still be drained.
+- **Hydro plans:** Put consecutive JSON definitions from 1 through at most 12 in **data/solar_chimney/hydro_tiers/**. Fields include **runner**, **fe_per_tick**, **water_mb_per_tick** (1–32,767), **color**, optional **enabled**, and optional **layers**. T1 uses three 3 × 3 layers above the base; higher tiers add two. Each layer has three slash-separated rows from back to outlet: C = casing, G = glass, R = runner, dot = empty. Put the runner in the middle of the back row in the top layer; keep the shaft and front outlet clear. Skip **layers** for the stock plan. The first missing, disabled or invalid tier ends progression. See [the custom hydro example](examples/hydro-custom).
+- **Heat tiers:** Use **data/solar_chimney/heat_recovery_tiers/**. Set **fe_per_tick**, a **heat_sources** block tag, **active_property** (defaults to lit; use an empty string for always-active tagged sources), **color**, optional **enabled**, and optional **coolant** with **fluid**, **bonus_fe_per_tick**, and **mb_per_tick**. T2–T12 need consecutive definitions, distinct **module** item IDs, and membership in **solar_chimney:heat_recovery_modules**. Recipes and tags can be overridden with datapacks or KubeJS. See [the T2 example](examples/heat-recovery).
 
 ## Power and compatibility
 
@@ -107,7 +55,7 @@ La turbine donne la priorité au soleil et consomme du temps de chauffe quand el
 - With default settings and full daylight, the four-mirror starter produces **224 FE/t**. A glass canopy with eight exposed collectors and three shaft sections produces **416 FE/t**. Each extra collector and shaft adds 32 FE/t before weather and shade. Glass collectors count in complete rings.
 - A roof ring only counts when its chunks are loaded. The turbine does not force chunk loading. The chimney outlet requires an open sky in dimensions that have daylight.
 - The front panel reports the current production rate in FE/t, like the Jade tooltip.
-- With Jade installed, pointing at a part of the solar plant shows its tier, state, generation, and active card bonuses. If the plant stops, the tooltip shows the reason. Stored FE appears when the turbine has a buffer.
+- With Jade installed, pointing at a machine or multiblock part shows its tier, generation and state. Hold the Jade details key for supported inventory, fluid and energy details.
 - In EMI or JEI, look up the uses of a Turbine for mirror and glass-canopy plans and the **Turbine fuels** tab. Fuel entries list the minimum tier, base output and burn duration. Look up the uses of an Upgrade Card for card requirements. Plans and fuels follow the connected world's datapacks. Run `/reload` to refresh them after editing the definitions.
 - Default recipes use normal Minecraft materials. Install the same jar on the client and the server. Other mods are optional.
 
@@ -132,7 +80,7 @@ The server creates `solar_chimney-server.toml`. Use the NeoForge server config f
 | `cooling.fePerMillibucket` | 16000 |
 | `cooling.dryOutputPercent` | 35 |
 
-A turbine can start dry. Continuous generation heats it up until the output falls to the configured dry percentage. Its 8,000 mB tank accepts buckets or a fluid pipe at the service hatch, the turbine, or the casing beside the turbine at ground level. Coolant is spent on energy actually sent or buffered. An idle turbine cools without using fluid.
+A turbine can start dry. Continuous generation heats it up until the output falls to the configured dry percentage. Its tank (8,000 mB by default) accepts buckets or a fluid pipe at the service hatch, the turbine, or the casing beside the turbine at ground level. Coolant is spent on energy actually sent or buffered. An idle turbine cools without using fluid.
 
 ### Custom coolants
 
@@ -243,7 +191,7 @@ Set `color` to an RGB hex code and use `production`, `efficiency`, or `storage` 
 
 ### Team access
 
-Set `access.teamAccessOnly = true` to reserve a player-placed turbine's GUI and manual coolant inlet for its owner and current FTB Teams teammates. Sharing follows the team automatically. Existing ownerless turbines stay public. With FTB Teams absent, a reserved turbine accepts its owner. Energy cables, pipes, item automation and external claim protection continue to work independently.
+Set `access.teamAccessOnly = true` to reserve a player-placed solar turbine's GUI and manual coolant inlet for its owner and current FTB Teams teammates. This option applies only to solar turbines. Sharing follows the team automatically. Existing ownerless turbines stay public. With FTB Teams absent, a reserved turbine accepts its owner. Energy cables, pipes, item automation and external claim protection continue to work independently.
 
 Replace `data/solar_chimney/recipe/upgrade_card.json` in a datapack or reuse the recipe ID in KubeJS.
 

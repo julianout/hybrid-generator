@@ -105,11 +105,7 @@ final class TurbineAccess {
         if (state.is(MirrorField.HELIOSTATS) || state.is(ModContent.GANTRY.get())) {
             var mirror = state.is(MirrorField.HELIOSTATS) ? pos : supportedMirror(level, pos);
             if (mirror != null) {
-                var turbine = findNearest(level, pos, state, mirror.getY() - MirrorField.ELEVATION,
-                    mirror.getY() - MirrorField.ELEVATION, SolarConfig.settings().maxRadius() + 2);
-                if (turbine != null) {
-                    return turbine;
-                }
+                return MirrorField.targetOf(level, mirror, level.getBlockState(mirror));
             }
         }
         if (state.is(ConcentratorAssembly.CASINGS) || isColumnBlock(level, state)) {
@@ -158,14 +154,12 @@ final class TurbineAccess {
         if (state.is(ModContent.SERVICE_HATCH.get())) {
             return ServiceHatchBlock.turbineAt(level, pos, state, null) == turbine;
         }
-        if (state.is(MirrorField.HELIOSTATS) && includesMirror(level, origin, pos, state)) {
-            return true;
+        if (state.is(MirrorField.HELIOSTATS)) {
+            return MirrorField.targetOf(level, pos, state) == turbine;
         }
         if (state.is(ModContent.GANTRY.get())) {
             var mirror = supportedMirror(level, pos);
-            if (mirror != null && includesMirror(level, origin, mirror, level.getBlockState(mirror))) {
-                return true;
-            }
+            return mirror != null && MirrorField.targetOf(level, mirror, level.getBlockState(mirror)) == turbine;
         }
 
         int height = pos.getY() - origin.getY();
@@ -182,19 +176,6 @@ final class TurbineAccess {
         }
         return height == 1 && !status.usesMirrors() && status.height() > 0 && state.is(SolarStructure.COLLECTORS)
             && ring <= Math.min(status.radius() + 1, SolarConfig.settings().maxRadius());
-    }
-
-    private static boolean includesMirror(ServerLevel level, BlockPos origin, BlockPos mirror, BlockState state) {
-        int x = mirror.getX() - origin.getX();
-        int z = mirror.getZ() - origin.getZ();
-        int reach = Math.max(Math.abs(x), Math.abs(z));
-        if (mirror.getY() - origin.getY() != MirrorField.ELEVATION || Math.abs(x) == Math.abs(z)
-            || reach < MirrorField.MIN_REACH || reach > SolarConfig.settings().maxRadius() + 2) {
-            return false;
-        }
-        Direction side = Math.abs(x) > Math.abs(z) ? (x > 0 ? Direction.EAST : Direction.WEST)
-            : (z > 0 ? Direction.SOUTH : Direction.NORTH);
-        return MirrorField.isAimedMirror(state, side) && level.getBlockState(origin.above()).is(MirrorField.RECEIVERS);
     }
 
     @Nullable
