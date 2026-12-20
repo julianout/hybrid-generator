@@ -504,7 +504,7 @@ final class TurbineEntity extends BlockEntity {
         if (burnTicks == 0 && !fuelReturns.insertItem(0, fuelRemainder(), true).isEmpty()) {
             return layout.status(SolarStructure.Reason.FUEL_OUTPUT_FULL, 0);
         }
-        int power = Math.min(configured.maxOutput(), offeredFuel.output());
+        int power = Math.min(configured.maxOutput(layout.tier().number()), offeredFuel.output());
         return layout.status(power > 0 ? SolarStructure.Reason.FUEL_GENERATING : SolarStructure.Reason.OUTPUT_DISABLED, power);
     }
 

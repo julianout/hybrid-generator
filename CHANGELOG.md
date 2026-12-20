@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+**Minecraft 1.21.1 · NeoForge 21.1 · Java 21**
+
+- Set optional solar output limits by tier with `generation.tierCaps`. They apply to sunlight and backup fuel before production cards and cooling.
+- Assembly previews use the same limits as running turbines.
+- The global `generation.maximumFePerTick` limit still applies and covers missing tiers. Leaving the list empty preserves existing behaviour.
+
 ## 1.5.0
 
 **Minecraft 1.21.1 · NeoForge 21.1 · Java 21**

@@ -1514,7 +1514,13 @@ public final class SolarChimneyGameTests {
         test.assertTrue(TurbineAccess.find(level, roofPart, level.getBlockState(roofPart)) == turbine(test),
             "The original glass canopy must also open its turbine menu");
         var configured = new SolarConfig.Settings(3, 4, 1, 2, 10, 112, 80, 48, 1_500, 60, 30, 10, 10, Map.of(), SolarConfig.DEFAULT_COOLING,
-            true, 1, false);
+            true, 1, false, java.util.List.of());
+        var staged = new SolarConfig.Settings(3, 4, 1, 2, 10, 112, 80, 48, 1_500, 60, 30, 5, 10, Map.of(),
+            SolarConfig.DEFAULT_COOLING, true, 1, false, java.util.List.of(320, 640, 1536, 4096));
+        test.assertTrue(SolarStructure.calculateOutput(layout, staged, 100) == 320
+            && staged.maxOutput(2) == 640 && staged.maxOutput(3) == 1500
+            && staged.maxOutput(4) == 1500 && staged.maxOutput(5) == 1500,
+            "Solar tier caps must respect the global ceiling and fall back for additional tiers");
         test.assertTrue(SolarStructure.calculateOutput(layout, configured, 100) == 1_500, "Configured cap must apply");
         test.assertTrue(SolarStructure.calculateOutput(layout, configured, 60) == 1_334, "Configured FE and weather must apply");
 
@@ -1530,7 +1536,7 @@ public final class SolarChimneyGameTests {
             "Outlet physically obstructed");
         test.setBlock(TURBINE.above(5), Blocks.AIR);
         var shortLimit = new SolarConfig.Settings(3, 3, 1, 2, 10, 112, 80, 48, 1_500, 60, 30, 10, 10, Map.of(), SolarConfig.DEFAULT_COOLING,
-            true, 1, false);
+            true, 1, false, java.util.List.of());
         test.assertTrue(SolarStructure.scan(level, absolute, shortLimit).problem() == SolarStructure.Reason.SHAFT_TOO_TALL,
             "Configured maximum height enforced");
 

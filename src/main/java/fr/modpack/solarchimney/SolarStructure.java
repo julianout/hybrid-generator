@@ -176,7 +176,7 @@ final class SolarStructure {
         }
         long fullPower = settings.baseOutput() + (long) settings.collectorOutput() * layout.collectors()
             + (long) settings.shaftOutput() * layout.height() + layout.tier().bonus();
-        return (int) Math.min(settings.maxOutput(), fullPower * layout.sunlitCollectors() * weatherPercent
+        return (int) Math.min(settings.maxOutput(layout.tier().number()), fullPower * layout.sunlitCollectors() * weatherPercent
             / ((long) layout.collectors() * 100));
     }
 

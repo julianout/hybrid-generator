@@ -69,6 +69,7 @@ The server creates `solar_chimney-server.toml`. Use the NeoForge server config f
 | `generation.fePerCollector` | 32 |
 | `generation.fePerShaft` | 32 |
 | `generation.maximumFePerTick` | 16384 |
+| `generation.tierCaps` | `[]` |
 | `generation.rainOutputPercent` | 50 |
 | `generation.thunderOutputPercent` | 25 |
 | `structure.minimumHeight` / `maximumHeight` | 3 / 24 |
@@ -79,6 +80,8 @@ The server creates `solar_chimney-server.toml`. Use the NeoForge server config f
 | `cooling.enabled` | true |
 | `cooling.fePerMillibucket` | 16000 |
 | `cooling.dryOutputPercent` | 35 |
+
+Use `tierCaps = [320, 640, 1536, 4096]` in `[generation]` to limit the four chimney tiers individually. The first entry applies to T1. The global maximum also applies, and tiers missing from the list use the global maximum alone. Both sunlight and backup fuel are capped before production cards and cooling. A zero ceiling disables output at that tier.
 
 A turbine can start dry. Continuous generation heats it up until the output falls to the configured dry percentage. Its tank (8,000 mB by default) accepts buckets or a fluid pipe at the service hatch, the turbine, or the casing beside the turbine at ground level. Coolant is spent on energy actually sent or buffered. An idle turbine cools without using fluid.
 

@@ -102,7 +102,7 @@ public final class GeneratorCardGameTests {
         test.assertTrue(upgrades.extractItem(0, 1, false).is(ModContent.UPGRADE_CARD.get())
             && upgrades.visibleSlots(1).equals(List.of(2)), "The inactive stack must be removable without shifting slot indices");
         var zero = new SolarConfig.Settings(3, 24, 1, 8, 10, 64, 32, 32, 16384, 50, 25, 10, 0, Map.of(),
-            settings.cooling(), true, 1, false);
+            settings.cooling(), true, 1, false, java.util.List.of());
         test.assertTrue(zero.upgradeSlots() == 0 && UpgradeCards.effects(upgrades.getStackInSlot(2), zero) == null,
             "A zero percent card should neither open a slot nor advertise a bonus");
         test.succeed();

@@ -499,7 +499,7 @@ final class TurbineMenu extends AbstractContainerMenu implements GeneratorUpgrad
                             int cells = selectedDesign == StarterAssembly.Design.CANOPY ? side * side - 1 : 4 * settings.minRadius();
                             long estimate = settings.baseOutput() + (long) settings.collectorOutput() * cells
                                 + (long) settings.shaftOutput() * height + status.tier().bonus();
-                            int rate = (int) Math.min(settings.maxOutput(), estimate);
+                            int rate = (int) Math.min(settings.maxOutput(status.tier().number()), estimate);
                             yield index == ASSEMBLY_POWER ? rate & 0xFFFF : rate >>> 16;
                         }
                         case DELIVERED -> status.deliveredFePerTick() & 0xFFFF;

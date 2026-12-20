@@ -16,7 +16,7 @@ final class SolarConfig {
     static final ModConfigSpec SPEC;
 
     private static final Settings DEFAULTS = new Settings(3, 24, 1, 8, 10, 64, 32, 32, 16_384, 50, 25,
-        10, 10, UpgradeCards.readDefinitions(UpgradeCards.defaults()), DEFAULT_COOLING, true, 1, false);
+        10, 10, UpgradeCards.readDefinitions(UpgradeCards.defaults()), DEFAULT_COOLING, true, 1, false, List.of());
     private static final ModConfigSpec.IntValue MIN_HEIGHT;
     private static final ModConfigSpec.IntValue MAX_HEIGHT;
     private static final ModConfigSpec.IntValue MIN_RADIUS;
@@ -26,6 +26,7 @@ final class SolarConfig {
     private static final ModConfigSpec.IntValue COLLECTOR_OUTPUT;
     private static final ModConfigSpec.IntValue SHAFT_OUTPUT;
     private static final ModConfigSpec.IntValue MAX_OUTPUT;
+    private static final ModConfigSpec.ConfigValue<List<? extends Integer>> TIER_CAPS;
     private static final ModConfigSpec.IntValue RAIN_PERCENT;
     private static final ModConfigSpec.IntValue THUNDER_PERCENT;
     private static final ModConfigSpec.IntValue MAX_UPGRADE_CARDS;
@@ -75,6 +76,10 @@ final class SolarConfig {
             .defineInRange("fePerShaft", DEFAULTS.shaftOutput(), 0, 1_000_000);
         MAX_OUTPUT = builder.comment("Generation cap in FE/t before upgrade cards. Set to 0 to disable generation.")
             .defineInRange("maximumFePerTick", DEFAULTS.maxOutput(), 0, Integer.MAX_VALUE);
+        TIER_CAPS = builder.comment("Optional solar FE/t ceilings by tier (T1 first), before cards.",
+                "Missing tiers use maximumFePerTick. The global ceiling always applies.")
+            .defineListAllowEmpty("tierCaps", () -> List.<Integer>of(), () -> DEFAULTS.maxOutput(),
+                value -> value instanceof Integer cap && cap >= 0);
         RAIN_PERCENT = builder.comment("Percentage of normal sunlight output during rain.")
             .defineInRange("rainOutputPercent", DEFAULTS.rainPercent(), 0, 100);
         THUNDER_PERCENT = builder.comment("Percentage of normal sunlight output during a thunderstorm.")
@@ -158,14 +163,18 @@ final class SolarConfig {
             RAIN_PERCENT.get(), THUNDER_PERCENT.get(), MAX_UPGRADE_CARDS.get(), UPGRADE_BONUS_PER_CARD.get(),
             UpgradeCards.readDefinitions(UPGRADE_CARDS.get()),
             new Cooling(COOLING_ENABLED.get(), COOLANT_FE_PER_MB.get(), DRY_OUTPUT_PERCENT.get()),
-            PRODUCTION_CARD_ENABLED.get(), PRODUCTION_CARD_MINIMUM_TIER.get(), TEAM_ACCESS_ONLY.get());
+            PRODUCTION_CARD_ENABLED.get(), PRODUCTION_CARD_MINIMUM_TIER.get(), TEAM_ACCESS_ONLY.get(), List.copyOf(TIER_CAPS.get()));
     }
 
     record Settings(int minHeight, int maxHeight, int minRadius, int maxRadius, int rescanTicks,
                     int baseOutput, int collectorOutput, int shaftOutput, int maxOutput,
                     int rainPercent, int thunderPercent, int maxUpgradeCards, int upgradeBonusPerCard,
                     Map<String, UpgradeCards.Definition> upgradeCards, Cooling cooling, boolean productionCardEnabled,
-                    int productionCardMinimumTier, boolean teamAccessOnly) {
+                    int productionCardMinimumTier, boolean teamAccessOnly, List<Integer> tierCaps) {
+        int maxOutput(int tier) {
+            return tier < 1 || tier > tierCaps.size() ? maxOutput : Math.min(maxOutput, tierCaps.get(tier - 1));
+        }
+
         int upgradeSlots() {
             return GeneratorUpgrades.activeSlots(this, GeneratorUpgrades.Support.ALL);
         }
